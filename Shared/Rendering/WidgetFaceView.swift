@@ -31,21 +31,21 @@ struct WidgetFaceView: View {
         .accessibilityLabel(size == .small ? "Vintage television" : "Vintage television on a cabinet")
     }
 
+    @ViewBuilder
     private var tvImage: some View {
         let base = Image(size.tvAssetName)
-        let styled: Image
-        if #available(iOS 18.0, *) {
-            // In tinted / clear Home Screen modes iOS recolours widget images.
-            // Desaturated keeps the TV's grayscale shading instead of a flat tint.
-            styled = base.widgetAccentedRenderingMode(.desaturated)
-        } else {
-            styled = base
-        }
-        return styled
             .resizable()
             .interpolation(.high)
             .antialiased(true)
-            .aspectRatio(contentMode: .fit)
+        if #available(iOS 18.0, *) {
+            // In tinted / clear Home Screen modes iOS recolours widget images.
+            // Desaturated keeps the TV's grayscale shading instead of a flat tint.
+            base
+                .widgetAccentedRenderingMode(.desaturated)
+                .aspectRatio(contentMode: .fit)
+        } else {
+            base.aspectRatio(contentMode: .fit)
+        }
     }
 
     /// Where the TV artwork sits inside a widget of `container` size. Pure math,
