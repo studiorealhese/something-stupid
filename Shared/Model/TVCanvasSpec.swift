@@ -46,6 +46,16 @@ enum TVCanvasSpec {
     static let inkGray: CGFloat = 0x17 / 255.0
     static let strokeWidth: CGFloat = 5
 
+    /// Part of the canvas each widget size shows, matching the precomposed
+    /// `WidgetTVSmall` (antenna + TV, 888 × 930 px) and `WidgetTVLarge`
+    /// (TV + cabinet, 1050 × 1297 px) artwork exactly.
+    static func widgetRegion(for size: TVWidgetSize) -> CGRect {
+        switch size {
+        case .small: return CGRect(x: 106, y: 22, width: 588, height: 616)
+        case .large: return CGRect(x: 52, y: 22, width: 696, height: 860)
+        }
+    }
+
     /// Scale factor that fits the canvas into `size` without distortion.
     static func fitScale(in size: CGSize) -> CGFloat {
         guard size.width > 0, size.height > 0 else { return 0 }

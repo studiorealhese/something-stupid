@@ -1,12 +1,76 @@
 import SwiftUI
 import WidgetKit
 
-/// Minimal settings. Colour customisation is reserved for a later phase.
+/// Settings, laid out like the kit's settings screen: one row per area.
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
-    @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
-    @AppStorage(AppSettingsKeys.reduceMotion) private var reduceMotion = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    KitHeader(title: "Settings", subtitle: "Make your TV feel right.")
+                        .listRowBackground(Color.clear)
+                }
+                Section {
+                    row("My television", "Colours, patterns and stickers") { StudioView() }
+                    row("Lyrics", app.customization.lyricsStyle.preset.displayName) { LyricsStyleView() }
+                    row("Background", app.customization.screenBackground.kind.displayName) { BackgroundEditorView() }
+                    row("Widget", app.customization.widgetMode.displayName) { WidgetSettingsView() }
+                        .accessibilityIdentifier("settings.widget")
+                    row("Spotify", spotifySubtitle) { SpotifyConnectView() }
+                    row("Friends", "\(app.social.connections.count) connected") { AccountView() }
+                    row("Privacy", "Sharing, blocked people, your data") { PrivacyView() }
+                    row("Accessibility", "Motion and haptics") { AccessibilitySettingsView() }
+                }
+                Section("About") {
+                    NavigationLink("How the floating effect works") { FloatingLimitationsView() }
+                    LabeledContent("Version", value: Self.versionString)
+                    if app.social.isDemoBackend {
+                        Text("Demo mode: no server is connected in this build. Friends, notes and gifts are simulated on this iPhone.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("settings.done") }
+            }
+        }
+        .kitSheet()
+    }
+
+    private var spotifySubtitle: String {
+        switch app.music.connection {
+        case .connected(let name): return "Connected as \(name)"
+        case .notConfigured: return "Not available in this build"
+        case .connecting: return "Connecting…"
+        case .failed: return "Couldn't connect"
+        case .disconnected: return app.music.demoMode ? "Not connected · demo songs on" : "Not connected"
+        }
+    }
+
+    private func row<Destination: View>(_ title: String, _ subtitle: String, @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink {
+            destination()
+        } label: {
+            KitRow(title: title, subtitle: subtitle, showsChevron: false)
+        }
+    }
+
+    static var versionString: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return "\(v) (\(b))"
+    }
+}
+
+/// Widget appearance plus the floating-effect calibration (unchanged from v0.1).
+struct WidgetSettingsView: View {
+    @Environment(AppRouter.self) private var router
     @State private var configs: [TVWidgetSize: WidgetPlacementConfig] = [:]
     @State private var confirmDelete = false
     @State private var message: String?
@@ -14,77 +78,52 @@ struct SettingsView: View {
     private let store = SharedWidgetStore.live()
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Toggle("Haptic feedback", isOn: $hapticsEnabled)
-                    Toggle("Reduce motion", isOn: $reduceMotion)
-                } header: {
-                    Text("Television")
-                } footer: {
-                    Text("RetroTV also follows the system Reduce Motion setting.")
+        List {
+            Section {
+                NavigationLink { WidgetStyleView() } label: {
+                    KitRow(title: "Appearance", subtitle: "Floating or Classic", showsChevron: false)
                 }
-
-                Section {
-                    ForEach(TVWidgetSize.allCases) { size in
-                        HStack {
-                            Text("\(size.displayName) widget")
-                            Spacer()
-                            if let config = configs[size] {
-                                Text(config.slot.label(for: size))
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                Text("Not set up").foregroundStyle(.secondary)
-                            }
+            }
+            Section {
+                ForEach(TVWidgetSize.allCases) { size in
+                    HStack {
+                        Text("\(size.displayName) widget")
+                        Spacer()
+                        if let config = configs[size] {
+                            Text(config.slot.label(for: size)).foregroundStyle(.secondary)
+                        } else {
+                            Text("Not set up").foregroundStyle(.secondary)
                         }
-                        .accessibilityElement(children: .combine)
                     }
-                    Button("Set up or recalibrate…") {
-                        router.sheet = .widgetSetup
-                    }
-                    Button("Delete saved widget wallpaper", role: .destructive) {
-                        confirmDelete = true
-                    }
+                    .accessibilityElement(children: .combine)
+                }
+                Button("Set up or recalibrate…") { router.sheet = .widgetSetup }
+                Button("Delete saved widget wallpaper", role: .destructive) { confirmDelete = true }
                     .disabled(configs.isEmpty)
-                } header: {
-                    Text("Floating widget")
-                } footer: {
-                    Text("Recalibrate after changing your wallpaper, moving the widget, or changing Display Zoom, icon size or Home Screen appearance.")
-                }
-
-                if !store.isSharedWithWidget {
-                    Section {
-                        Label("The App Group container is unavailable in this build, so the widget cannot read your settings. Check the App Group capability and signing.", systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
-                    }
-                }
-
-                Section("About") {
-                    NavigationLink("How the floating effect works") { FloatingLimitationsView() }
-                    LabeledContent("Version", value: Self.versionString)
-                    Text("Everything stays on this iPhone. No account, no network.")
+            } header: {
+                Text("Floating widget")
+            } footer: {
+                Text("Recalibrate after changing your wallpaper, moving the widget, or changing Display Zoom, icon size or Home Screen appearance. Screenshots are processed on this iPhone and never uploaded.")
+            }
+            if !store.isSharedWithWidget {
+                Section {
+                    Label("The App Group container is unavailable in this build, so the widget cannot read your settings. Check the App Group capability and signing.", systemImage: "exclamationmark.triangle")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .confirmationDialog("Delete the saved wallpaper crops? Widgets will show a plain background until you set them up again.",
-                                isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete", role: .destructive) { deleteAll() }
-            }
-            .alert("Widget", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(message ?? "")
-            }
-            .onAppear { configs = store.loadConfigs() }
         }
-        .fontDesign(.rounded)
-        .tint(Theme.ink)
+        .navigationTitle("Widget")
+        .confirmationDialog("Delete the saved wallpaper crops? Floating widgets will show a plain background until you set them up again.",
+                            isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { deleteAll() }
+        }
+        .alert("Widget", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(message ?? "")
+        }
+        .onAppear { configs = store.loadConfigs() }
+        .kitSheet()
     }
 
     private func deleteAll() {
@@ -96,11 +135,138 @@ struct SettingsView: View {
             message = "Could not delete: \(error.localizedDescription)"
         }
     }
+}
 
-    static var versionString: String {
-        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
-        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
-        return "\(v) (\(b))"
+/// Your name and your friends.
+struct AccountView: View {
+    @Environment(AppModel.self) private var app
+    @Environment(AppRouter.self) private var router
+    @State private var name = ""
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            if let me = app.social.me {
+                Section("Your name") {
+                    TextField("Name", text: $name)
+                        .onSubmit { save() }
+                    Button("Save name") { save() }
+                        .disabled(SocialRules.validateDisplayName(name) == nil || name == me.displayName)
+                }
+                Section {
+                    Button("Open my channels") { router.present(.channels) }
+                }
+            } else {
+                Section {
+                    TextField("Your name", text: $name)
+                    Button("Create account") {
+                        Task {
+                            do { try await app.social.signUp(displayName: name) } catch { self.error = (error as? LocalizedError)?.errorDescription }
+                        }
+                    }
+                    .disabled(SocialRules.validateDisplayName(name) == nil)
+                }
+            }
+            if let error { Section { Text(error).foregroundStyle(.red) } }
+        }
+        .navigationTitle("Friends")
+        .onAppear { name = app.social.me?.displayName ?? "" }
+        .kitSheet()
+    }
+
+    private func save() {
+        Task {
+            do { try await app.social.rename(name); error = nil } catch { self.error = (error as? LocalizedError)?.errorDescription }
+        }
+    }
+}
+
+struct PrivacyView: View {
+    @Environment(AppModel.self) private var app
+    @State private var confirmDelete = false
+    @State private var confirmSignOut = false
+    @State private var error: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Share my listening", isOn: Binding(get: { app.social.shareListening }, set: { app.social.shareListening = $0 }))
+            } footer: {
+                Text("When on, the song you're playing (title, artist, artwork link) is visible to connected friends. Off by default.")
+            }
+            Section("Blocked") {
+                if app.social.blocked.isEmpty {
+                    Text("No one is blocked.").foregroundStyle(.secondary)
+                }
+                ForEach(app.social.blocked) { person in
+                    HStack {
+                        Text(person.displayName)
+                        Spacer()
+                        Button("Unblock") { Task { try? await app.social.unblock(person.id) } }
+                    }
+                }
+            }
+            Section {
+                Text("Stays on this iPhone: photos, videos, Home Screen screenshots, wallpaper crops, custom stickers, Spotify tokens (Keychain).")
+                Text("Stored on our server when connected: your display name, friend connections, notes, gifts, sticker ownership, and your listening status if you share it.")
+            } header: {
+                Text("Your data")
+            }
+            .font(.footnote)
+            Section {
+                Button("Sign out") { confirmSignOut = true }
+                Button("Delete account", role: .destructive) { confirmDelete = true }
+                    .accessibilityIdentifier("privacy.delete")
+            } footer: {
+                Text("Deleting removes your profile, connections, notes, gifts and stickers from the server, and the local copy on this iPhone. It can't be undone.")
+            }
+            if let error { Section { Text(error).foregroundStyle(.red) } }
+        }
+        .navigationTitle("Privacy")
+        .task { await app.social.refreshBlocked() }
+        .confirmationDialog("Delete your account? This permanently removes your notes, gifts, stickers and friends. It can't be undone.",
+                            isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete account", role: .destructive) {
+                Task {
+                    do {
+                        try await app.social.deleteAccount()
+                        app.hasOnboarded = false
+                        app.router.sheet = nil
+                    } catch {
+                        self.error = (error as? LocalizedError)?.errorDescription ?? "Couldn't delete the account. Try again."
+                    }
+                }
+            }
+        }
+        .confirmationDialog("Sign out? In this test version accounts can't be recovered on another device, so you'd start fresh.",
+                            isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) {
+                Task {
+                    await app.social.signOut()
+                    app.hasOnboarded = false
+                    app.router.sheet = nil
+                }
+            }
+        }
+        .kitSheet()
+    }
+}
+
+struct AccessibilitySettingsView: View {
+    @AppStorage(AppSettingsKeys.hapticsEnabled) private var hapticsEnabled = true
+    @AppStorage(AppSettingsKeys.reduceMotion) private var reduceMotion = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Haptic feedback", isOn: $hapticsEnabled)
+                Toggle("Reduce motion", isOn: $reduceMotion)
+            } footer: {
+                Text("The app also follows the system Reduce Motion, Dynamic Type and VoiceOver settings.")
+            }
+        }
+        .navigationTitle("Accessibility")
+        .kitSheet()
     }
 }
 

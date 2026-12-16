@@ -2,29 +2,59 @@ import SwiftUI
 
 @main
 struct RetroTVApp: App {
-    @State private var router = AppRouter()
-    @State private var television = TelevisionModel()
+    @State private var app = AppModel.live()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(router)
-                .environment(television)
-                .onOpenURL { url in router.handle(url) }
+                .environment(app)
+                .environment(app.router)
+                .environment(app.television)
+                .onOpenURL { url in app.handle(url) }
+                .task { await app.start() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            app.setActive(phase == .active)
+        }
+        .backgroundTask(.appRefresh(AppModel.refreshTaskID)) {
+            await app.backgroundRefresh()
         }
     }
 }
 
-/// App-level navigation. Kept tiny on purpose: one main screen, two sheets.
+/// App-level navigation: one main screen and a stack of sheets.
 @Observable
 final class AppRouter {
-    enum Sheet: String, Identifiable {
+    enum Sheet: Identifiable, Equatable {
         case settings
         case widgetSetup
-        var id: String { rawValue }
+        case drawer(DrawerID)
+        case invitation(String)
+        case studio
+        case channels
+        case compose(String?)
+        case spotify
+
+        var id: String {
+            switch self {
+            case .settings: return "settings"
+            case .widgetSetup: return "widgetSetup"
+            case .drawer(let d): return "drawer-\(d.rawValue)"
+            case .invitation(let code): return "invitation-\(code)"
+            case .studio: return "studio"
+            case .channels: return "channels"
+            case .compose(let id): return "compose-\(id ?? "")"
+            case .spotify: return "spotify"
+            }
+        }
     }
 
     var sheet: Sheet?
+
+    func present(_ sheet: Sheet) {
+        self.sheet = sheet
+    }
 
     func handle(_ url: URL) {
         guard let link = DeepLink(url: url) else { return }

@@ -1,29 +1,5 @@
 import SwiftUI
 
-/// Screen clip from `12_screen_mask.svg`, scaled from canvas coordinates.
-/// All future screen artwork must be clipped with this shape.
-struct ScreenMaskShape: Shape {
-    var canvasScale: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        let k = canvasScale
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * k, y: y * k) }
-        var path = Path()
-        // M188 245 Q172 245 173 272 L185 505 Q186 532 214 532 L505 532
-        // Q529 532 530 505 L542 273 Q543 245 517 245 Z
-        path.move(to: p(188, 245))
-        path.addQuadCurve(to: p(173, 272), control: p(172, 245))
-        path.addLine(to: p(185, 505))
-        path.addQuadCurve(to: p(214, 532), control: p(186, 532))
-        path.addLine(to: p(505, 532))
-        path.addQuadCurve(to: p(530, 505), control: p(529, 532))
-        path.addLine(to: p(542, 273))
-        path.addQuadCurve(to: p(517, 245), control: p(543, 245))
-        path.closeSubpath()
-        return path
-    }
-}
-
 /// Vector replica of the channel knob in `06_controls.svg`, drawn exactly over
 /// the raster knob so it can rotate. Covers the raster knob completely.
 struct KnobReplica: View {

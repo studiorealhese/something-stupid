@@ -45,7 +45,7 @@ targets:
     info:
       path: RetroTV/Resources/Info.plist
       properties:
-        CFBundleDisplayName: RetroTV
+        CFBundleDisplayName: something stupid
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RetroTVAppGroupID: $(APP_GROUP_ID)
@@ -61,6 +61,20 @@ targets:
           - CFBundleURLName: com.studiorealhese.retrotv
             CFBundleURLSchemes:
               - retrotv
+          - CFBundleURLName: com.studiorealhese.retrotv.spotify
+            CFBundleURLSchemes:
+              - retrotv-spotify
+        LSApplicationQueriesSchemes:
+          - spotify
+        # Filled from Codemagic environment variables at build time; empty means
+        # "not configured" and the app falls back to demo mode. Never commit values.
+        SpotifyClientID: $(SPOTIFY_CLIENT_ID)
+        SupabaseURL: $(SUPABASE_URL)
+        SupabaseAnonKey: $(SUPABASE_ANON_KEY)
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.studiorealhese.retrotv.refresh
+        UIBackgroundModes:
+          - fetch
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
@@ -82,7 +96,7 @@ targets:
     info:
       path: RetroTVWidget/Info.plist
       properties:
-        CFBundleDisplayName: RetroTV Widget
+        CFBundleDisplayName: something stupid TV
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RetroTVAppGroupID: $(APP_GROUP_ID)

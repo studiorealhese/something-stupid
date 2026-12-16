@@ -2,62 +2,56 @@ import SwiftUI
 
 /// Renders the layered television in the shared 800 × 900 canvas, fitted into
 /// the available space without distortion. Layer order (back → front):
-/// antenna, cabinet, drawers, shell, bezel, screen, screen content (masked),
-/// controls, control replicas, decorations, decoration overlay.
+/// antenna, cabinet, mail indicators, drawers, shell (+ pattern), bezel,
+/// screen glass, live screen content (masked), controls, decorations, overlay.
 struct TVStageView: View {
     @Bindable var model: TelevisionModel
+    var appearance: TVAppearance
     var reduceMotion: Bool
+    var unreadNotes: Bool = false
+    var unopenedGifts: Bool = false
+    /// The live screen, laid out in screen units (370 × 287).
+    var screen: AnyView? = nil
 
     var body: some View {
         GeometryReader { geo in
             let k = TVCanvasSpec.fitScale(in: geo.size)
             let canvas = CGSize(width: TVCanvasSpec.canvasSize.width * k, height: TVCanvasSpec.canvasSize.height * k)
+            let bounds = TVCanvasSpec.screenBounds
             ZStack(alignment: .topLeading) {
-                layer(.antenna, canvas)
-                layer(.cabinet, canvas)
+                TVBodyBackView(appearance: appearance, canvasScale: k, openDrawer: model.openDrawer,
+                               unreadNotes: unreadNotes && model.openDrawer != .topLeft,
+                               unopenedGifts: unopenedGifts && model.openDrawer != .topRight,
+                               animateIndicators: !reduceMotion)
 
-                ForEach(DrawerID.allCases) { drawer in
-                    DrawerView(drawer: drawer, progress: model.isOpen(drawer) ? 1 : 0, canvasScale: k)
-                        .zIndex(model.isOpen(drawer) ? 1 : 0)
+                Group {
+                    if let screen {
+                        screen
+                    } else {
+                        ScreenContentView(isOn: model.isPowerOn, canvasScale: 1, reduceMotion: reduceMotion)
+                            .frame(width: bounds.width, height: bounds.height)
+                    }
                 }
+                .frame(width: bounds.width, height: bounds.height)
+                .scaleEffect(k)
+                .frame(width: bounds.width * k, height: bounds.height * k)
+                .clipShape(ScreenMaskShape.local(scale: k))
+                .position(x: bounds.midX * k, y: bounds.midY * k)
+                .allowsHitTesting(false)
 
-                layer(.shell, canvas)
-                layer(.bezel, canvas)
-                layer(.screen, canvas)
-                ScreenContentView(isOn: model.isPowerOn, canvasScale: k, reduceMotion: reduceMotion)
-                    .frame(width: canvas.width, height: canvas.height)
-                    .clipShape(ScreenMaskShape(canvasScale: k))
-                    .allowsHitTesting(false)
-                layer(.controls, canvas)
+                TVBodyFrontView(appearance: appearance, canvasScale: k, isPowerOn: model.isPowerOn, knobDegrees: model.knobDegrees)
 
-                KnobReplica(canvasScale: k, angle: .degrees(model.knobDegrees))
-                    .position(x: TVCanvasSpec.knobCenter.x * k, y: TVCanvasSpec.knobCenter.y * k)
-                    .allowsHitTesting(false)
-                PowerButtonReplica(canvasScale: k, isOn: model.isPowerOn)
-                    .position(x: TVCanvasSpec.powerCenter.x * k, y: TVCanvasSpec.powerCenter.y * k)
-                    .allowsHitTesting(false)
+                DecorationLayer(decorations: appearance.decorations, canvasScale: k)
+                TVLayerImage(layer: .decorationOverlay, canvasScale: k)
 
-                DecorationLayer(decorations: model.appearance.decorations, canvasScale: k)
-                    .frame(width: canvas.width, height: canvas.height)
-                layer(.decorationOverlay, canvas)
-
-                InteractionLayer(model: model, canvasScale: k, reduceMotion: reduceMotion)
+                InteractionLayer(model: model, canvasScale: k, reduceMotion: reduceMotion,
+                                 unreadNotes: unreadNotes, unopenedGifts: unopenedGifts)
                     .frame(width: canvas.width, height: canvas.height)
             }
             .frame(width: canvas.width, height: canvas.height)
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
         }
         .aspectRatio(TVCanvasSpec.canvasSize, contentMode: .fit)
-    }
-
-    private func layer(_ layer: TVCanvasSpec.Layer, _ canvas: CGSize) -> some View {
-        Image(layer.rawValue)
-            .resizable()
-            .interpolation(.high)
-            .antialiased(true)
-            .frame(width: canvas.width, height: canvas.height)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }
 
@@ -67,6 +61,7 @@ struct DrawerView: View {
     let drawer: DrawerID
     var progress: CGFloat
     var canvasScale: CGFloat
+    var tint: TVColor = .white
 
     var body: some View {
         let k = canvasScale
@@ -84,6 +79,7 @@ struct DrawerView: View {
                 .resizable()
                 .interpolation(.high)
                 .antialiased(true)
+                .colorMultiply(tint.color)
                 .scaleEffect(DrawerGeometry.frontScale(progress: progress), anchor: DrawerGeometry.scaleAnchor(closed: r))
                 .offset(y: DrawerGeometry.pullDistance * progress * k)
         }
@@ -98,8 +94,10 @@ private struct InteractionLayer: View {
     @Bindable var model: TelevisionModel
     var canvasScale: CGFloat
     var reduceMotion: Bool
+    var unreadNotes: Bool
+    var unopenedGifts: Bool
 
-    private var drawerAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.3) }
+    private var drawerAnimation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.26) }
 
     var body: some View {
         let k = canvasScale
@@ -116,9 +114,9 @@ private struct InteractionLayer: View {
                 .buttonStyle(.plain)
                 .frame(width: rect.width * k, height: rect.height * k)
                 .position(x: rect.midX * k, y: rect.midY * k)
-                .accessibilityLabel(drawer.accessibilityName)
+                .accessibilityLabel(label(for: drawer))
                 .accessibilityValue(open ? "Open" : "Closed")
-                .accessibilityHint(open ? "Closes the drawer" : "Opens the drawer")
+                .accessibilityHint(open ? "Closes the drawer" : "Opens the \(drawer.purpose.lowercased()) drawer")
                 .accessibilityIdentifier("drawer.\(drawer.rawValue)")
                 .accessibilityAddTraits(open ? .isSelected : [])
                 .zIndex(open ? 1 : 0)
@@ -130,9 +128,16 @@ private struct InteractionLayer: View {
             }
             controlButton(center: TVCanvasSpec.powerCenter, radius: TVCanvasSpec.powerRadius + 8,
                           label: "Power", value: model.isPowerOn ? "On" : "Off", id: "power") {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { model.togglePower() }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.15)) { model.togglePower() }
             }
         }
+    }
+
+    private func label(for drawer: DrawerID) -> String {
+        var parts = [drawer.accessibilityName]
+        if drawer == .topLeft && unreadNotes { parts.append("unread note") }
+        if drawer == .topRight && unopenedGifts { parts.append("gift waiting") }
+        return parts.joined(separator: ", ")
     }
 
     private func controlButton(center: CGPoint, radius: CGFloat, label: String, value: String, id: String, action: @escaping () -> Void) -> some View {
@@ -158,65 +163,32 @@ private struct PressDimStyle: ButtonStyle {
     }
 }
 
-/// Screen content, always clipped to the screen mask. v0.1 keeps the screen
-/// blank: "on" is only a faint grayscale CRT glow with scanlines, no content.
+/// Fallback screen when no live content is supplied: a faint CRT glow.
 struct ScreenContentView: View {
     var isOn: Bool
     var canvasScale: CGFloat
     var reduceMotion: Bool
 
     var body: some View {
-        let k = canvasScale
-        let b = TVCanvasSpec.screenBounds
         ZStack {
             if isOn {
-                ZStack {
-                    RadialGradient(colors: [Color(white: 0.99), Color(white: 0.86)],
-                                   center: .center, startRadius: 0, endRadius: b.width * 0.62 * k)
-                    Canvas { ctx, size in
-                        var y: CGFloat = 0
-                        let step = max(3 * k, 1.5)
-                        while y < size.height {
-                            ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: max(k, 0.5))),
-                                     with: .color(.black.opacity(0.05)))
-                            y += step
-                        }
-                    }
-                }
-                .frame(width: b.width * k, height: b.height * k)
-                .position(x: b.midX * k, y: b.midY * k)
-                .transition(reduceMotion ? .opacity : .asymmetric(
-                    insertion: .scale(scale: 0.02, anchor: .center).combined(with: .opacity),
-                    removal: .opacity))
+                RadialGradient(colors: [Color(white: 0.99), Color(white: 0.86)], center: .center, startRadius: 0, endRadius: 230)
+            } else {
+                Color(white: 0x22 / 255.0)
             }
         }
         .accessibilityHidden(true)
     }
 }
 
-/// Renders future stickers / notes / accessories. Empty in v0.1.
-struct DecorationLayer: View {
-    var decorations: [TVDecoration]
-    var canvasScale: CGFloat
-
-    var body: some View {
-        let k = canvasScale
-        ZStack(alignment: .topLeading) {
-            ForEach(decorations.sorted { $0.zIndex < $1.zIndex }) { item in
-                let view = Image(item.assetName)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: item.size.width * k, height: item.size.height * k)
-                    .scaleEffect(item.scale)
-                    .rotationEffect(.degrees(item.rotationDegrees))
-                    .position(x: item.center.x * k, y: item.center.y * k)
-                if item.clipsToScreen {
-                    view.mask(ScreenMaskShape(canvasScale: k))
-                } else {
-                    view
-                }
-            }
+extension DrawerID {
+    /// What each drawer keeps.
+    var purpose: String {
+        switch self {
+        case .topLeft: return "Letters"
+        case .topRight: return "Gifts"
+        case .bottomLeft: return "Stickers"
+        case .bottomRight: return "Memories"
         }
-        .allowsHitTesting(false)
     }
 }

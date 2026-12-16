@@ -56,8 +56,10 @@ final class CanvasAndDrawerTests: XCTestCase {
     func testPowerStatePersists() {
         let suite = "RetroTVTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
-        TelevisionModel(defaults: defaults).togglePower()
-        XCTAssertTrue(TelevisionModel(defaults: defaults).isPowerOn)
+        let first = TelevisionModel(defaults: defaults)
+        XCTAssertTrue(first.isPowerOn, "the TV starts switched on")
+        first.togglePower()
+        XCTAssertFalse(TelevisionModel(defaults: defaults).isPowerOn)
         defaults.removePersistentDomain(forName: suite)
     }
 }

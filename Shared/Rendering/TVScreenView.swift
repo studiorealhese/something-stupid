@@ -1,0 +1,274 @@
+import SwiftUI
+
+/// Screen clip from `12_screen_mask.svg`. Coordinates are canvas units; `origin`
+/// shifts the shape so it can clip a view that starts at the screen's corner.
+struct ScreenMaskShape: Shape {
+    var canvasScale: CGFloat
+    var origin: CGPoint = .zero
+
+    func path(in rect: CGRect) -> Path {
+        let k = canvasScale
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: (x - origin.x) * k, y: (y - origin.y) * k) }
+        var path = Path()
+        // M188 245 Q172 245 173 272 L185 505 Q186 532 214 532 L505 532
+        // Q529 532 530 505 L542 273 Q543 245 517 245 Z
+        path.move(to: p(188, 245))
+        path.addQuadCurve(to: p(173, 272), control: p(172, 245))
+        path.addLine(to: p(185, 505))
+        path.addQuadCurve(to: p(214, 532), control: p(186, 532))
+        path.addLine(to: p(505, 532))
+        path.addQuadCurve(to: p(530, 505), control: p(529, 532))
+        path.addLine(to: p(542, 273))
+        path.addQuadCurve(to: p(517, 245), control: p(543, 245))
+        path.closeSubpath()
+        return path
+    }
+
+    /// The mask for a view laid out over exactly the screen bounds.
+    static func local(scale: CGFloat) -> ScreenMaskShape {
+        ScreenMaskShape(canvasScale: scale, origin: TVCanvasSpec.screenBounds.origin)
+    }
+}
+
+/// What the TV screen shows, drawn in screen units (370 × 287, the screen's
+/// size in the 800 × 900 canvas). Callers scale it to the TV's size. The
+/// background (photo, video, pattern) is supplied by the caller because the
+/// app plays video while the widget shows a still frame.
+struct TVScreenView<Background: View>: View {
+    var state: ScreenState
+    var backgroundConfig: ScreenBackground
+    var screenColor: TVColor
+    var lyricsStyle: LyricsStyle
+    var artwork: CGImage?
+    /// 0…1 through the current lyric line (word highlight, typewriter).
+    var lineProgress: Double = 0.5
+    /// Animate lyric changes (app only).
+    var animatesLyrics: Bool = false
+    @ViewBuilder var background: () -> Background
+
+    static var size: CGSize { TVCanvasSpec.screenBounds.size }
+
+    var body: some View {
+        ZStack {
+            if state.kind == .off {
+                OffGlass()
+            } else {
+                screenColor.color
+                if hasMediaBackground {
+                    background()
+                        .frame(width: Self.size.width, height: Self.size.height)
+                        .modifier(BrightnessModifier(value: backgroundConfig.brightness))
+                        .clipped()
+                    Color.black.opacity(backgroundConfig.dim)
+                }
+                content
+                    .foregroundStyle(textColor)
+                if state.isSimulated {
+                    DemoBadge(light: lightText)
+                }
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .clipped()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var hasMediaBackground: Bool {
+        switch backgroundConfig.kind {
+        case .plain: return false
+        case .photos: return !backgroundConfig.photos.isEmpty
+        case .video: return backgroundConfig.video != nil
+        case .pattern: return true
+        }
+    }
+
+    private var lightText: Bool {
+        hasMediaBackground ? (backgroundConfig.prefersLightText || backgroundConfig.kind != .pattern) : screenColor.isDark
+    }
+
+    private var textColor: Color { lightText ? .white : Color(white: TVCanvasSpec.inkGray) }
+
+    @ViewBuilder
+    private var content: some View {
+        switch state.kind {
+        case .off:
+            EmptyView()
+        case .connect:
+            VStack(spacing: 6) {
+                Text(state.title).font(.system(size: 26, weight: .bold, design: .rounded))
+                Text(state.subtitle).font(.system(size: 18, design: .rounded)).opacity(0.75)
+            }
+            .multilineTextAlignment(.center)
+            .padding(24)
+        case .idle:
+            VStack(spacing: 8) {
+                Text(state.title).font(.system(size: 30, weight: .bold, design: .monospaced))
+                Text(state.subtitle).font(.system(size: 17, design: .rounded)).opacity(0.75)
+            }
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .minimumScaleFactor(0.6)
+            .padding(24)
+        case .song, .together:
+            switch state.displayMode {
+            case .song: songCard
+            case .album: albumCard
+            case .lyrics: lyrics
+            }
+        }
+    }
+
+    private var songCard: some View {
+        VStack(spacing: 8) {
+            if !state.channelLabel.isEmpty {
+                Text(state.channelLabel.uppercased())
+                    .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                    .tracking(2)
+                    .opacity(0.7)
+            }
+            Text(state.title)
+                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .lineLimit(2)
+            Text(state.subtitle)
+                .font(.system(size: 19, design: .rounded))
+                .lineLimit(1)
+                .opacity(0.8)
+        }
+        .multilineTextAlignment(.center)
+        .minimumScaleFactor(0.55)
+        .padding(.horizontal, 28)
+    }
+
+    private var albumCard: some View {
+        VStack(spacing: 10) {
+            Group {
+                if let artwork {
+                    Image(decorative: artwork, scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    VinylIcon()
+                }
+            }
+            .frame(width: 128, height: 128)
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(textColor.opacity(0.9), lineWidth: 3))
+            Text(state.title)
+                .font(.system(size: 21, weight: .bold, design: .rounded))
+                .lineLimit(1)
+            Text(state.subtitle)
+                .font(.system(size: 15, design: .rounded))
+                .lineLimit(1)
+                .opacity(0.8)
+        }
+        .multilineTextAlignment(.center)
+        .minimumScaleFactor(0.6)
+        .padding(.horizontal, 26)
+    }
+
+    @ViewBuilder
+    private var lyrics: some View {
+        if let line = state.lyricLine, !line.isEmpty {
+            LyricsLinesView(line: line, next: state.nextLyricLine, style: lyricsStyle,
+                            lightBackground: !lightText, lineProgress: lineProgress, animates: animatesLyrics)
+        } else {
+            VStack(spacing: 8) {
+                Text(state.title).font(.system(size: 24, weight: .bold, design: .rounded)).lineLimit(2)
+                Text("Lyrics aren't available for this song")
+                    .font(.system(size: 15, design: .rounded))
+                    .opacity(0.75)
+            }
+            .multilineTextAlignment(.center)
+            .minimumScaleFactor(0.6)
+            .padding(26)
+        }
+    }
+
+    private var accessibilityText: String {
+        switch state.kind {
+        case .off: return "Screen off"
+        case .connect, .idle: return "\(state.title). \(state.subtitle)"
+        case .song, .together:
+            var parts = [state.channelLabel, state.title, state.subtitle]
+            if state.displayMode == .lyrics, let line = state.lyricLine { parts.append(line) }
+            if state.isSimulated { parts.append("Demo data") }
+            return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+    }
+}
+
+extension TVScreenView where Background == EmptyView {
+    init(state: ScreenState, backgroundConfig: ScreenBackground, screenColor: TVColor, lyricsStyle: LyricsStyle,
+         artwork: CGImage? = nil, lineProgress: Double = 0.5, animatesLyrics: Bool = false) {
+        self.init(state: state, backgroundConfig: backgroundConfig, screenColor: screenColor, lyricsStyle: lyricsStyle,
+                  artwork: artwork, lineProgress: lineProgress, animatesLyrics: animatesLyrics) { EmptyView() }
+    }
+}
+
+/// Dark glass with a glint, from `05_music_states/off.svg`.
+private struct OffGlass: View {
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color(white: 0x22 / 255.0)
+            Path { p in
+                // M204 272 Q195 290 200 320 in canvas units → screen-local.
+                p.move(to: CGPoint(x: 31, y: 27))
+                p.addQuadCurve(to: CGPoint(x: 27, y: 75), control: CGPoint(x: 22, y: 45))
+            }
+            .stroke(Color(white: 0x66 / 255.0), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+        }
+    }
+}
+
+private struct DemoBadge: View {
+    var light: Bool
+    var body: some View {
+        Text("DEMO")
+            .font(.system(size: 12, weight: .bold, design: .monospaced))
+            .tracking(1.5)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .foregroundStyle(light ? Color.black : Color.white)
+            .background(RoundedRectangle(cornerRadius: 4).fill(light ? Color.white.opacity(0.85) : Color.black.opacity(0.75)))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+            .padding(.top, 22)
+            .padding(.trailing, 30)
+    }
+}
+
+/// Simple record drawn when there is no album art.
+struct VinylIcon: View {
+    var body: some View {
+        ZStack {
+            Color(white: 0.93)
+            Circle().fill(Color(white: 0.12)).padding(14)
+            Circle().stroke(Color(white: 0.45), lineWidth: 3).padding(34)
+            Circle().fill(Color.white).frame(width: 22, height: 22)
+        }
+    }
+}
+
+/// `value` < 1 darkens multiplicatively, > 1 brightens.
+struct BrightnessModifier: ViewModifier {
+    var value: Double
+    func body(content: Content) -> some View {
+        if value < 1 {
+            content.colorMultiply(Color(white: max(value, 0)))
+        } else {
+            content.brightness(min((value - 1) * 0.6, 0.5))
+        }
+    }
+}
+
+/// A tiling pattern from `14_backgrounds` (400 pt tiles).
+struct PatternFill: View {
+    var pattern: TVPatternID
+
+    var body: some View {
+        Image(pattern.assetName)
+            .resizable(resizingMode: .tile)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
