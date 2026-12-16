@@ -5,8 +5,9 @@ import XCTest
 
 final class CanvasAndDrawerTests: XCTestCase {
     func testFitScalePreservesAspect() {
-        XCTAssertEqual(TVCanvasSpec.fitScale(in: CGSize(width: 400, height: 2000)), 0.5, accuracy: 1e-9)
-        XCTAssertEqual(TVCanvasSpec.fitScale(in: CGSize(width: 2000, height: 450)), 0.5, accuracy: 1e-9)
+        // The canvas is 1200 × 1200: the shorter side decides.
+        XCTAssertEqual(TVCanvasSpec.fitScale(in: CGSize(width: 600, height: 2000)), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(TVCanvasSpec.fitScale(in: CGSize(width: 2000, height: 600)), 0.5, accuracy: 1e-9)
         XCTAssertEqual(TVCanvasSpec.fitScale(in: .zero), 0)
     }
 
