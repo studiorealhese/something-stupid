@@ -4,6 +4,7 @@ import SwiftUI
 struct LettersDrawerView: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
+    @State private var composeTarget: ComposeTarget?
 
     var body: some View {
         NavigationStack {
@@ -49,8 +50,9 @@ struct LettersDrawerView: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .navigationDestination(for: Note.self) { note in NoteDetailView(note: note) }
+            .sheet(item: $composeTarget) { target in ComposeNoteView(initialRecipientID: target.recipientID) }
             .safeAreaInset(edge: .bottom) {
-                Button("Write a note") { router.present(.compose(nil)) }
+                Button("Write a note") { composeTarget = ComposeTarget(recipientID: nil) }
                     .buttonStyle(.kitPrimary)
                     .disabled(social.connections.isEmpty)
                     .padding(.horizontal, 20)
@@ -60,6 +62,7 @@ struct LettersDrawerView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetCloseButton(identifier: "letters.close") } }
             .refreshable { await social.refreshAll() }
         }
+        .environment(\.writeNote) { composeTarget = ComposeTarget(recipientID: $0) }
         .kitSheet()
     }
 
@@ -112,6 +115,7 @@ struct NoteRow: View {
 /// "From Jules": an envelope that opens into the note.
 struct NoteDetailView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.writeNote) private var writeNote
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let note: Note
@@ -159,7 +163,7 @@ struct NoteDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Write back") { app.router.present(.compose(note.sender.id)) }
+                    Button("Write back") { writeNote(note.sender.id) }
                     Button("Delete note", role: .destructive) { delete() }
                     if !note.sender.isDemo {
                         Button("Block \(note.sender.displayName)", role: .destructive) { confirmBlock = true }
@@ -410,5 +414,22 @@ struct SentNotesView: View {
         }
         .navigationTitle("Sent")
         .kitSheet()
+    }
+}
+
+struct ComposeTarget: Identifiable {
+    let id = UUID()
+    var recipientID: String?
+}
+
+private struct WriteNoteKey: EnvironmentKey {
+    static let defaultValue: (String?) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    /// Opens the compose sheet on top of the letters drawer.
+    var writeNote: (String?) -> Void {
+        get { self[WriteNoteKey.self] }
+        set { self[WriteNoteKey.self] = newValue }
     }
 }

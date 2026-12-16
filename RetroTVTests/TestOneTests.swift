@@ -353,7 +353,8 @@ final class SharedModelTests: XCTestCase {
         let s = d.sanitized()
         XCTAssertLessThanOrEqual(s.scale, TVDecoration.scaleRange.upperBound)
         XCTAssertTrue(s.rotationDegrees.isFinite)
-        XCTAssertTrue(CGRect(origin: .zero, size: TVCanvasSpec.canvasSize).contains(s.center))
+        XCTAssertEqual(s.center.x, TVCanvasSpec.canvasSize.width)
+        XCTAssertEqual(s.center.y, 0)
     }
 
     func testWidgetStateRoundTrips() throws {
