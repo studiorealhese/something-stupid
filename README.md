@@ -14,12 +14,11 @@ friends, stickers, messages and colour customisation are **not** in this version
 | What | Status |
 |---|---|
 | Source code, Xcode project spec, widget, tests, Codemagic config | Written |
-| Compiled with Xcode | **Not yet.** The code was written on Windows, where iOS code can't be compiled. The first Codemagic `ios-tests` run is the first real compile. |
-| Unit tests / UI tests | Written (26 unit, 3 UI). **Not run yet.** Results will appear in Codemagic. |
-| Physical iPhone test | **Not done.** Needs a TestFlight build (see below). |
+| Compiled with Xcode (app + widget) | **Yes.** Codemagic, Xcode `latest`, iOS Simulator, 2026-12-16 |
+| Unit tests (26) + UI tests (3) | **29 passed, 0 failed** on Codemagic (Simulator) |
+| Physical iPhone test | **Not done yet.** Needs a TestFlight build (see below). |
 
-Until Codemagic shows a green `ios-tests` build, treat this as untested code. If the
-first build fails, the log will point at the file and line.
+Simulator results don’t prove the floating widget lines up on a real Home Screen. Only a physical iPhone can show that.
 
 ---
 
