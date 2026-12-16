@@ -423,6 +423,7 @@ struct CropEditorView: View {
 
 struct LyricsStyleView: View {
     @Environment(AppModel.self) private var app
+    @AppStorage(LRCLibProvider.enabledKey) private var lrclibEnabled = true
 
     var body: some View {
         ScrollView {
@@ -465,7 +466,14 @@ struct LyricsStyleView: View {
                     Slider(value: style(\.backgroundDim), in: 0...0.8).accessibilityLabel("Contrast")
                 }
                 Toggle("Show next line", isOn: style(\.showNextLine))
-                KitNotice(text: "Lyrics: Spotify doesn't offer lyrics to other apps, and licensed lyrics need a commercial agreement. This test version shows original sample lyrics for the demo songs only; real songs show the song card instead.")
+                Toggle(isOn: $lrclibEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Lyrics for real songs (test)").font(.system(.body, design: .rounded).weight(.semibold))
+                        Text("Looks up synced lyrics on LRCLIB, a free community database. Only the song title, artist and length are sent.")
+                            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                    }
+                }
+                KitNotice(text: "Spotify doesn't share its lyrics with other apps. This test version uses LRCLIB; a licensed lyrics provider is needed before a public release. Not every song has synced lyrics.")
             }
             .padding(20)
         }

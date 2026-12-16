@@ -38,7 +38,7 @@ actor LyricsService {
     private let providers: [LyricsProvider]
     private var cache: [String: Lyrics?] = [:]
 
-    init(providers: [LyricsProvider] = [SampleLyricsProvider()]) {
+    init(providers: [LyricsProvider] = [SampleLyricsProvider(), LRCLibProvider()]) {
         self.providers = providers
     }
 
@@ -51,7 +51,8 @@ actor LyricsService {
                 break
             }
         }
-        cache[track.id] = found
+        // Only successes are cached, so a song missed while offline is retried later.
+        if let found { cache[track.id] = found }
         return found
     }
 }

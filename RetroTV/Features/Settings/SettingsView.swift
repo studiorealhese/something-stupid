@@ -208,6 +208,7 @@ struct PrivacyView: View {
             }
             Section {
                 Text("Stays on this iPhone: photos, videos, Home Screen screenshots, wallpaper crops, custom stickers, Spotify tokens (Keychain).")
+                Text("Sent to LRCLIB to find lyrics (test version): the song title, artist, album and length, nothing about you.")
                 Text("Stored on our server when connected: your display name, friend connections, notes, gifts, sticker ownership, and your listening status if you share it.")
             } header: {
                 Text("Your data")
