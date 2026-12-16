@@ -1,7 +1,7 @@
 # Something Stupid — Test One report
 
 Build: commit on `main`, Codemagic workflow `ios-tests` (Xcode latest,
-iPhone Simulator). Unit tests: 70. UI tests: 5. See the end for results.
+iPhone Simulator). **Result (16 Dec 2026): 75/75 passed** (70 unit, 5 UI), 0 failures.
 
 ## 1. Implemented and verified (automated tests on the simulator)
 
