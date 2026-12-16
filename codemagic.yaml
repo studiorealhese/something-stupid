@@ -87,11 +87,12 @@ workflows:
       groups:
         # Variable group you create in Codemagic (Environment variables tab):
         #   CERTIFICATE_PRIVATE_KEY  – RSA private key for the distribution certificate (secret)
-        #   APP_STORE_APPLE_ID       – numeric Apple ID of the app in App Store Connect
         - retrotv_signing
       vars:
         APP_BUNDLE_ID: com.studiorealhese.retrotv
         WIDGET_BUNDLE_ID: com.studiorealhese.retrotv.widget
+        # App Store Connect app "RetroTV Floating Widget". Not a secret.
+        APP_STORE_APPLE_ID: "6847912928"
     triggering:
       events:
         - tag

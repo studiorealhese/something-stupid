@@ -156,7 +156,7 @@ At <https://developer.apple.com/account/resources>:
 At <https://appstoreconnect.apple.com>:
 1. **Apps → + → New App.** Platform iOS, any name (it can change later), bundle ID
    `com.studiorealhese.retrotv`, any SKU. Open the app, go to **App Information**, and copy the
-   numeric **Apple ID**. You'll need it as `APP_STORE_APPLE_ID`.
+   numeric **Apple ID**. It goes in `codemagic.yaml` as `APP_STORE_APPLE_ID` (already set: `6847912928`).
 2. **Users and Access → Integrations → App Store Connect API → Team Keys → +.**
    Name it "Codemagic" with role **App Manager**. Download the `.p8` file (you can only download it once) and
    note the **Issuer ID** and **Key ID**.
@@ -177,9 +177,8 @@ Codemagic creates or fetches the distribution certificate and provisioning profi
 ssh-keygen -t rsa -b 2048 -m PEM -f retrotv_cert_key -q -N ""
 ```
 
-In the app's **Environment variables** tab, add both of these to a group named **`retrotv_signing`**:
+In the app's **Environment variables** tab, add this to a group named **`retrotv_signing`**:
 - `CERTIFICATE_PRIVATE_KEY`: paste the whole contents of `retrotv_cert_key` and mark it **Secret**.
-- `APP_STORE_APPLE_ID`: the numeric Apple ID from step 2.
 
 Keep `retrotv_cert_key` somewhere safe and **never commit it**. If you already have an Apple
 Distribution certificate, use *its* private key instead, or Apple's certificate limit may be hit.
