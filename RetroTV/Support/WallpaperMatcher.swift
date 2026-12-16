@@ -6,8 +6,9 @@ import Foundation
 struct WallpaperMatch: Equatable {
     /// The wallpaper image's rectangle on screen, in screenshot pixels.
     var rect: CGRect
-    /// Robust mismatch in standard-deviation units. About 0.1 is a clean match;
-    /// a different photo scores well above `WallpaperMatcher.acceptableError`.
+    /// How much better the best position fits than a typical position (best / median
+    /// mismatch over the coarse search). The right photo gives a clear winner (low value);
+    /// a different photo fits about equally badly everywhere (close to 1).
     var error: Double
     /// Per-channel brightness factors (r, g, b), e.g. the Dark Mode wallpaper dimming.
     var gain: [Double]
@@ -22,12 +23,13 @@ struct WallpaperMatch: Equatable {
 /// iOS shows the wallpaper scaled to fill the screen, sometimes zoomed a little
 /// more (Perspective Zoom, or the user's own crop) and shifted. Given a Home Screen
 /// screenshot, `match` searches for that scale and offset by comparing the two
-/// images. The comparison uses a low percentile of per-pixel differences, so app
-/// icons, labels and widgets covering part of the screenshot don't disturb it.
+/// images. Each pixel's difference is capped, so app icons, labels and widgets
+/// covering part of the screenshot add the same cost everywhere and don't pull the
+/// match off; the wallpaper's own details decide the position.
 enum WallpaperMatcher {
-    static let acceptableError = 0.35
-    /// Share of the best-matching pixels used for the score. Icons and widgets can cover the rest (up to 70 %).
-    static let inlierShare = 0.3
+    static let acceptableError = 0.8
+    /// Largest difference (0...1 brightness) one pixel can add to the mismatch.
+    static let differenceCap: Float = 0.15
     /// Largest extra zoom on top of aspect-fill that is searched.
     static let maxExtraZoom = 1.36
     /// Home Screen blur strengths tried, as a fraction of the screen width (sigma).
@@ -106,6 +108,7 @@ enum WallpaperMatcher {
         var bestScore = Double.infinity
         var bestBlur = 0.0
         var bestWall: RGBBuffer?
+        var coarseScores: [Double] = []
         for fraction in blurFractions {
             let blur = fraction * screen.width
             guard let candidateWall = wallBuffer(blur: blur) else { continue }
@@ -118,6 +121,7 @@ enum WallpaperMatcher {
                                           dx: m.x == 0 ? 0 : -m.x + 2 * m.x * Double(i) / 8,
                                           dy: m.y == 0 ? 0 : -m.y + 2 * m.y * Double(j) / 8)
                         let s = shot1.score(wall: candidateWall, rect: rect(for: c), screen: screen).error
+                        coarseScores.append(s)
                         if s < bestScore {
                             bestScore = s; best = c; bestBlur = blur; bestWall = candidateWall
                         }
@@ -128,7 +132,9 @@ enum WallpaperMatcher {
                 zoom += 0.03
             }
         }
-        guard let wall = bestWall else { return nil }
+        guard let wall = bestWall, !coarseScores.isEmpty else { return nil }
+        let typical = coarseScores.sorted()[coarseScores.count / 2]
+        let distinctiveness = typical > 1e-6 ? bestScore / typical : 1
 
         // Levels 2 and 3: refine around the best candidate at higher resolution.
         var zoomStep = 0.01
@@ -157,9 +163,9 @@ enum WallpaperMatcher {
             shiftStep /= 3
         }
 
-        guard let score = finalScore, let shot = finalShot else { return nil }
+        guard finalScore != nil, let shot = finalShot else { return nil }
         let gain = shot.gain(wall: wall, rect: rect(for: best))
-        return WallpaperMatch(rect: rect(for: best), error: score.error, gain: gain, blur: bestBlur)
+        return WallpaperMatch(rect: rect(for: best), error: distinctiveness, gain: gain, blur: bestBlur)
     }
 
     // MARK: Rendering
@@ -292,43 +298,28 @@ struct ScreenSamples {
         return (Float(bestBin) + 0.5) / Float(bins) * 2
     }
 
+    /// Truncated mean difference: every pixel counts, but none counts more than `cap`.
+    /// Icons and widgets then add the same constant at every candidate position, while
+    /// the wallpaper's details decide which position fits best.
     func score(wall: RGBBuffer, rect: CGRect, screen: CGSize) -> Score {
         let w = buffer.width
         var pairs = [(shot: Float, wall: Float)]()
         pairs.reserveCapacity(rows.count * w)
         var outside = 0
-        var sum: Float = 0, sumSq: Float = 0
         for y in rows {
             for x in 0..<w {
                 guard let wi = wallIndex(x: x, y: y, wall: wall, rect: rect) else { outside += 1; continue }
-                let wv = wall.gray[wi]
-                pairs.append((buffer.gray[y * w + x], wv))
-                sum += wv; sumSq += wv * wv
+                pairs.append((buffer.gray[y * w + x], wall.gray[wi]))
             }
         }
-        let total = pairs.count + outside
-        guard !pairs.isEmpty else { return Score(error: 4, gain: 1) }
-        let n = Float(pairs.count)
-        let wMean = sum / n
-        // Differences are measured relative to the wallpaper's own contrast.
-        let wStd = max(0.03, (sumSq / n - wMean * wMean).squareRoot())
+        let cap = WallpaperMatcher.differenceCap
+        guard !pairs.isEmpty else { return Score(error: Double(cap), gain: 1) }
         let gain = Self.modalRatio(pairs)
-
-        // Histogram of differences in [0, 4) → robust low percentile.
-        let bins = 200
-        var histogram = [Int](repeating: 0, count: bins)
-        histogram[bins - 1] += outside // outside the wallpaper: worst score
+        var total = Float(outside) * cap
         for p in pairs {
-            let d = abs(p.shot - gain * p.wall) / wStd
-            histogram[min(bins - 1, Int(d / 4 * Float(bins)))] += 1
+            total += min(abs(p.shot - gain * p.wall), cap)
         }
-        let target = max(1, Int(Double(total) * WallpaperMatcher.inlierShare))
-        var seen = 0
-        for (bin, count) in histogram.enumerated() {
-            seen += count
-            if seen >= target { return Score(error: (Double(bin) + 0.5) / Double(bins) * 4, gain: gain) }
-        }
-        return Score(error: 4, gain: gain)
+        return Score(error: Double(total) / Double(pairs.count + outside), gain: gain)
     }
 
     /// Per-channel brightness factor (screenshot / wallpaper), e.g. Dark Mode dimming.
