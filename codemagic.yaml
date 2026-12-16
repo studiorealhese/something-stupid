@@ -1,0 +1,134 @@
+# Codemagic CI for RetroTV. No local Mac required.
+#
+#   ios-tests       – every push / PR: generate project, build app + widget,
+#                     run unit + UI tests on an iOS Simulator (unsigned).
+#   ios-testflight  – manual start or a tag like v0.1.0: sign with your App Store
+#                     Connect API key, archive, upload and submit to TestFlight.
+#
+# One-time setup is described in README.md ("Cloud builds with Codemagic").
+# No credentials live in this file. They come from Codemagic's encrypted
+# environment variables and the App Store Connect integration.
+
+definitions:
+  generate_project: &generate_project
+    name: Generate Xcode project (XcodeGen)
+    script: |
+      set -euo pipefail
+      brew install xcodegen
+      xcodegen generate --spec project.yml
+      xcodebuild -version
+
+workflows:
+  ios-tests:
+    name: RetroTV · build & test (Simulator)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: "*"
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - *generate_project
+      - name: Pick an iPhone simulator
+        script: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)["devices"]
+          ios = sorted([k for k in data if "iOS" in k], key=lambda k: [int(x) for x in k.split("iOS-")[-1].split("-")])
+          for runtime in reversed(ios):
+              phones = [d for d in data[runtime] if d["name"].startswith("iPhone") and d.get("isAvailable", True)]
+              if phones:
+                  print(phones[-1]["udid"]); break
+          ')
+          echo "Using simulator $UDID"
+          xcrun simctl list devices | grep "$UDID"
+          echo "SIM_UDID=$UDID" >> "$CM_ENV"
+      - name: Build app + widget and run tests
+        script: |
+          set -o pipefail
+          mkdir -p build/test-results
+          xcodebuild \
+            -project RetroTV.xcodeproj \
+            -scheme RetroTV \
+            -destination "id=$SIM_UDID" \
+            -resultBundlePath build/RetroTV.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            clean test | xcpretty --report junit --output build/test-results/junit.xml
+        test_report: build/test-results/*.xml
+      - name: Zip test result bundle
+        script: |
+          cd build && zip -qry RetroTV-xcresult.zip RetroTV.xcresult || true
+    artifacts:
+      - build/RetroTV-xcresult.zip
+      - /tmp/xcodebuild_logs/*.log
+
+  ios-testflight:
+    name: RetroTV · TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      # Name of the App Store Connect API key you add in
+      # Codemagic → Team settings → Integrations → Developer Portal.
+      app_store_connect: RetroTV App Store Connect
+    environment:
+      xcode: latest
+      groups:
+        # Variable group you create in Codemagic (Environment variables tab):
+        #   CERTIFICATE_PRIVATE_KEY  – RSA private key for the distribution certificate (secret)
+        #   APP_STORE_APPLE_ID       – numeric Apple ID of the app in App Store Connect
+        - retrotv_signing
+      vars:
+        APP_BUNDLE_ID: com.studiorealhese.retrotv
+        WIDGET_BUNDLE_ID: com.studiorealhese.retrotv.widget
+    triggering:
+      events:
+        - tag
+      tag_patterns:
+        - pattern: "v*"
+          include: true
+    scripts:
+      - name: Set build number from TestFlight
+        script: |
+          set -euo pipefail
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          NEXT=$(( ${LATEST:-0} + 1 ))
+          echo "Latest TestFlight build: ${LATEST:-none}. This build: $NEXT"
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \"[0-9]*\"/CURRENT_PROJECT_VERSION: \"$NEXT\"/" project.yml
+          grep CURRENT_PROJECT_VERSION project.yml
+      - *generate_project
+      - name: Set up keychain
+        script: keychain initialize
+      - name: Fetch App Store signing files (app + widget)
+        script: |
+          set -euo pipefail
+          app-store-connect fetch-signing-files "$APP_BUNDLE_ID" --type IOS_APP_STORE --create --certificate-key=@env:CERTIFICATE_PRIVATE_KEY
+          app-store-connect fetch-signing-files "$WIDGET_BUNDLE_ID" --type IOS_APP_STORE --create --certificate-key=@env:CERTIFICATE_PRIVATE_KEY
+      - name: Install certificates and profiles
+        script: |
+          set -euo pipefail
+          keychain add-certificates
+          xcode-project use-profiles --project RetroTV.xcodeproj
+      - name: Build signed IPA
+        script: |
+          set -euo pipefail
+          xcode-project build-ipa --project RetroTV.xcodeproj --scheme RetroTV --config Release
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        # Internal testers in App Store Connect get the build automatically once
+        # processing finishes. To also notify a named group, uncomment:
+        # beta_groups:
+        #   - Owner

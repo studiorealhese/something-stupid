@@ -1,0 +1,284 @@
+import CoreGraphics
+import UIKit
+import XCTest
+@testable import RetroTV
+
+final class CanvasAndDrawerTests: XCTestCase {
+    func testFitScalePreservesAspect() {
+        XCTAssertEqual(TVCanvasSpec.fitScale(in: CGSize(width: 400, height: 2000)), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(TVCanvasSpec.fitScale(in: CGSize(width: 2000, height: 450)), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(TVCanvasSpec.fitScale(in: .zero), 0)
+    }
+
+    func testDrawerRectsMatchManifest() {
+        XCTAssertEqual(DrawerID.allCases.count, 4)
+        XCTAssertEqual(DrawerID.topLeft.closedRect, CGRect(x: 70, y: 705, width: 328, height: 63))
+        XCTAssertEqual(DrawerID.bottomRight.closedRect, CGRect(x: 402, y: 777, width: 328, height: 63))
+    }
+
+    func testOpenFrontMatchesTemplate() {
+        // 11_drawer_open_template: open front at (42, 755, 388 × 63).
+        let open = DrawerGeometry.frontRect(closed: DrawerID.topLeft.closedRect, progress: 1)
+        XCTAssertEqual(open.minY, 755, accuracy: 0.5)
+        XCTAssertEqual(open.width, 388, accuracy: 0.5)
+        XCTAssertEqual(open.minX, 42, accuracy: 2.5) // template is 2 px off-centre
+        XCTAssertEqual(DrawerGeometry.frontRect(closed: DrawerID.topLeft.closedRect, progress: 0), DrawerID.topLeft.closedRect)
+    }
+
+    func testDepthShapeIsClosedAtZeroAndSpansAtOne() {
+        let r = DrawerID.topRight.closedRect
+        let outer = DrawerGeometry.outerDepth(closed: r, progress: 1)
+        XCTAssertEqual(outer[0], CGPoint(x: r.minX, y: r.minY))
+        XCTAssertEqual(outer[3].y, r.minY + 50, accuracy: 0.001)
+        let inner = DrawerGeometry.innerDepth(closed: r, progress: 1)
+        XCTAssertEqual(inner[2].y, r.minY + 28, accuracy: 0.001)
+        XCTAssertTrue(DrawerDepthShape(closedRect: r, part: .outer, progress: 0, canvasScale: 1)
+            .path(in: .zero).isEmpty)
+    }
+
+    func testProgressIsClamped() {
+        let r = DrawerID.bottomLeft.closedRect
+        XCTAssertEqual(DrawerGeometry.frontRect(closed: r, progress: 3), DrawerGeometry.frontRect(closed: r, progress: 1))
+    }
+
+    func testOnlyOneDrawerOpensAtATime() {
+        let defaults = UserDefaults(suiteName: "RetroTVTests.\(UUID().uuidString)")!
+        let model = TelevisionModel(defaults: defaults)
+        model.toggle(.topLeft)
+        XCTAssertTrue(model.isOpen(.topLeft))
+        model.toggle(.bottomRight)
+        XCTAssertFalse(model.isOpen(.topLeft))
+        XCTAssertTrue(model.isOpen(.bottomRight))
+        model.toggle(.bottomRight)
+        XCTAssertNil(model.openDrawer)
+    }
+
+    func testPowerStatePersists() {
+        let suite = "RetroTVTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        TelevisionModel(defaults: defaults).togglePower()
+        XCTAssertTrue(TelevisionModel(defaults: defaults).isPowerOn)
+        defaults.removePersistentDomain(forName: suite)
+    }
+}
+
+final class ProfileAndGeometryTests: XCTestCase {
+    func testExactProfileMatch() {
+        let p = HomeScreenProfiles.suggestedProfile(for: PixelSize(width: 1170, height: 2532))
+        XCTAssertEqual(p.id, "1170x2532")
+        XCTAssertFalse(p.isEstimated)
+    }
+
+    func testUnknownSizeGetsEstimatedProfile() {
+        let p = HomeScreenProfiles.suggestedProfile(for: PixelSize(width: 1000, height: 2170))
+        XCTAssertTrue(p.isEstimated)
+        XCTAssertEqual(p.pixelWidth, 1000)
+    }
+
+    func testEveryProfileSlotFitsInsideScreenshot() {
+        for profile in HomeScreenProfiles.all {
+            for size in TVWidgetSize.allCases {
+                for slot in GridSlot.slots(for: size) {
+                    let r = profile.pixelRect(for: size, slot: slot)
+                    XCTAssertTrue(profile.pixelSize.bounds.contains(r), "\(profile.id) \(size) \(slot)")
+                    XCTAssertEqual(r, r.integral)
+                }
+            }
+        }
+    }
+
+    func testMeasuredProfilesAreSymmetric() {
+        for p in HomeScreenProfiles.measured {
+            let leftMargin = p.columnX[0]
+            let rightMargin = p.pixelWidth - (p.columnX[1] + p.smallSide)
+            XCTAssertLessThanOrEqual(abs(leftMargin - rightMargin), 6, p.id)
+            XCTAssertEqual(p.columnX[0] + p.wideWidth, p.columnX[1] + p.smallSide, accuracy: 4, p.id)
+        }
+    }
+
+    func testNormalizedRoundTrip() {
+        let size = PixelSize(width: 1290, height: 2796)
+        let px = CGRect(x: 99, y: 282, width: 510, height: 510)
+        let n = NormalizedRect(pixelRect: px, in: size)
+        XCTAssertTrue(n.isValid)
+        XCTAssertEqual(n.pixelRect(in: size), px)
+    }
+
+    func testClampingKeepsRectInside() {
+        let size = PixelSize(width: 100, height: 200)
+        let r = PixelMath.clampedIntegral(CGRect(x: 90.4, y: -20, width: 50, height: 50), within: size)
+        XCTAssertEqual(r, CGRect(x: 50, y: 0, width: 50, height: 50))
+        let huge = PixelMath.clampedIntegral(CGRect(x: 0, y: 0, width: 999, height: 999), within: size)
+        XCTAssertEqual(huge, CGRect(x: 0, y: 0, width: 100, height: 200))
+        XCTAssertFalse(NormalizedRect(x: 0.9, y: 0, width: 0.2, height: 0.1).isValid)
+    }
+
+    func testAssessmentFlagsProblems() {
+        let p = HomeScreenProfiles.measured[0]
+        XCTAssertTrue(ScreenshotAssessment.assess(PixelSize(width: 2796, height: 1290), deviceNativePixels: nil, deviceLogicalPixels: nil, profile: p).isBlocking)
+        XCTAssertTrue(ScreenshotAssessment.assess(PixelSize(width: 300, height: 600), deviceNativePixels: nil, deviceLogicalPixels: nil, profile: p).isBlocking)
+        let ok = ScreenshotAssessment.assess(PixelSize(width: 1290, height: 2796),
+                                             deviceNativePixels: CGSize(width: 1290, height: 2796),
+                                             deviceLogicalPixels: CGSize(width: 1290, height: 2796), profile: p)
+        XCTAssertEqual(ok.issues, [])
+        let zoomed = ScreenshotAssessment.assess(PixelSize(width: 1290, height: 2796),
+                                                 deviceNativePixels: CGSize(width: 1290, height: 2796),
+                                                 deviceLogicalPixels: CGSize(width: 1125, height: 2436), profile: p)
+        XCTAssertTrue(zoomed.issues.contains(.displayZoomLikely))
+    }
+
+    func testTVFrameIsCentredAndUndistorted() {
+        let f = WidgetFaceView.tvFrame(in: CGSize(width: 170, height: 170), size: .small, tvScale: 0.9, offsetX: 0, offsetY: 0)
+        XCTAssertEqual(f.midX, 85, accuracy: 1e-6)
+        XCTAssertEqual(f.height, 153, accuracy: 1e-6)
+        XCTAssertEqual(f.width / f.height, TVWidgetSize.small.tvAssetAspect, accuracy: 1e-9)
+    }
+
+    func testDeepLinks() {
+        XCTAssertEqual(DeepLink(url: URL(string: "retrotv://tv")!), .television)
+        XCTAssertEqual(DeepLink(url: URL(string: "retrotv://widget-setup")!), .widgetSetup)
+        XCTAssertNil(DeepLink(url: URL(string: "https://example.com")!))
+    }
+}
+
+final class ImageProcessingTests: XCTestCase {
+    /// Builds an RGBA image where each pixel's red = x, green = y (mod 256).
+    private func gradientImage(width: Int, height: Int) -> CGImage {
+        let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let buffer = ctx.data!.bindMemory(to: UInt8.self, capacity: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let i = (y * width + x) * 4 // row 0 of the buffer is the top row
+                buffer[i] = UInt8(x % 256)
+                buffer[i + 1] = UInt8(y % 256)
+                buffer[i + 2] = 0
+                buffer[i + 3] = 255
+            }
+        }
+        return ctx.makeImage()!
+    }
+
+    private func pixel(_ image: CGImage, x: Int, y: Int) -> (UInt8, UInt8) {
+        let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.interpolationQuality = .none
+        ctx.draw(image, in: CGRect(x: -x, y: -(image.height - 1 - y), width: image.width, height: image.height))
+        let out = ctx.data!.bindMemory(to: UInt8.self, capacity: 4)
+        return (out[0], out[1])
+    }
+
+    func testCropIsPixelExact() throws {
+        let img = gradientImage(width: 200, height: 120)
+        let crop = try ScreenshotProcessor.crop(img, to: CGRect(x: 30, y: 40, width: 50, height: 20))
+        XCTAssertEqual(crop.width, 50)
+        XCTAssertEqual(crop.height, 20)
+        let (r, g) = pixel(crop, x: 0, y: 0)
+        XCTAssertEqual(r, 30)
+        XCTAssertEqual(g, 40)
+        let (r2, g2) = pixel(crop, x: 49, y: 19)
+        XCTAssertEqual(r2, 79)
+        XCTAssertEqual(g2, 59)
+    }
+
+    func testCropOutOfBoundsThrows() {
+        let img = gradientImage(width: 50, height: 50)
+        XCTAssertThrowsError(try ScreenshotProcessor.crop(img, to: CGRect(x: 40, y: 0, width: 20, height: 10)))
+        XCTAssertThrowsError(try ScreenshotProcessor.crop(img, normalized: NormalizedRect(x: -0.5, y: 0, width: 0.2, height: 0.2)))
+    }
+
+    func testOrientationIsApplied() throws {
+        let img = gradientImage(width: 40, height: 80)
+        let rotated = UIImage(cgImage: img, scale: 1, orientation: .right)
+        let upright = try ScreenshotProcessor.upright(rotated)
+        XCTAssertEqual(upright.width, 80)
+        XCTAssertEqual(upright.height, 40)
+    }
+
+    func testPNGRoundTripIsLossless() throws {
+        let img = gradientImage(width: 64, height: 64)
+        let data = try ScreenshotProcessor.pngData(img)
+        let loaded = try ScreenshotProcessor.load(data: data)
+        XCTAssertEqual(loaded.pixelSize, PixelSize(width: 64, height: 64))
+        let (r, g) = pixel(loaded.image, x: 17, y: 33)
+        XCTAssertEqual(r, 17)
+        XCTAssertEqual(g, 33)
+    }
+
+    func testUnreadableDataThrows() {
+        XCTAssertThrowsError(try ScreenshotProcessor.load(data: Data([1, 2, 3])))
+        XCTAssertThrowsError(try ScreenshotProcessor.load(data: Data()))
+    }
+
+    func testFittedGeometry() {
+        let fit = FittedImageGeometry(imageSize: CGSize(width: 1000, height: 2000), containerSize: CGSize(width: 300, height: 300))
+        XCTAssertEqual(fit.scale, 0.15, accuracy: 1e-9)
+        XCTAssertEqual(fit.origin.x, 75, accuracy: 1e-9)
+        XCTAssertEqual(fit.pixelDelta(forViewDelta: CGSize(width: 15, height: 30)).width, 100, accuracy: 1e-9)
+    }
+}
+
+final class StoreTests: XCTestCase {
+    private var dir: URL!
+
+    override func setUp() {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("RetroTVTests-\(UUID().uuidString)")
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: dir)
+    }
+
+    private func config(_ size: TVWidgetSize) -> WidgetPlacementConfig {
+        WidgetPlacementConfig(size: size, profileID: "1170x2532", slot: GridSlot(column: 1, row: 2),
+                              screenshotPixelSize: PixelSize(width: 1170, height: 2532),
+                              cropRect: NormalizedRect(x: 0.1, y: 0.2, width: 0.4, height: 0.18),
+                              cropPixelSize: PixelSize(width: 474, height: 474),
+                              tvScale: 0.8, tvOffsetX: 0.05, tvOffsetY: -0.02,
+                              backgroundFileName: SharedWidgetStore.backgroundFileName(for: size), updatedAt: Date())
+    }
+
+    func testSaveLoadDelete() throws {
+        let store = SharedWidgetStore(directory: dir, isShared: true)
+        XCTAssertTrue(store.loadConfigs().isEmpty)
+        try store.save(config(.small), backgroundPNG: Data([0x89, 0x50]))
+        try store.save(config(.large), backgroundPNG: Data([0x89, 0x50]))
+        let loaded = store.loadConfigs()
+        XCTAssertEqual(loaded.count, 2)
+        XCTAssertEqual(loaded[.small]?.slot, GridSlot(column: 1, row: 2))
+        XCTAssertEqual(loaded[.small]?.tvScale ?? 0, 0.8, accuracy: 1e-9)
+
+        // A new store instance (as the widget would create) sees the same data.
+        XCTAssertNotNil(SharedWidgetStore(directory: dir, isShared: true).config(for: .large))
+
+        try store.delete(.small)
+        XCTAssertNil(store.config(for: .small))
+        XCTAssertNotNil(store.config(for: .large))
+        try store.deleteAll()
+        XCTAssertTrue(store.loadConfigs().isEmpty)
+    }
+
+    func testRejectsInvalidConfig() {
+        let store = SharedWidgetStore(directory: dir, isShared: true)
+        var bad = config(.small)
+        bad.cropRect = NormalizedRect(x: 0.9, y: 0.9, width: 0.5, height: 0.5)
+        XCTAssertThrowsError(try store.save(bad, backgroundPNG: Data([1])))
+        XCTAssertThrowsError(try store.save(config(.small), backgroundPNG: Data()))
+    }
+
+    func testSanitizeClampsAlignment() {
+        var c = config(.small)
+        c.tvScale = 9; c.tvOffsetX = -4; c.tvOffsetY = .nan
+        let s = c.sanitized()
+        XCTAssertEqual(s.tvScale, WidgetPlacementConfig.tvScaleRange.upperBound)
+        XCTAssertEqual(s.tvOffsetX, WidgetPlacementConfig.tvOffsetRange.lowerBound)
+        XCTAssertEqual(s.tvOffsetY, 0)
+    }
+
+    func testMissingBackgroundHidesConfig() throws {
+        let store = SharedWidgetStore(directory: dir, isShared: true)
+        try store.save(config(.small), backgroundPNG: Data([1]))
+        try FileManager.default.removeItem(at: dir.appendingPathComponent(SharedWidgetStore.backgroundFileName(for: .small)))
+        XCTAssertNil(store.config(for: .small))
+    }
+}

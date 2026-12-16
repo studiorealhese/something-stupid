@@ -1,0 +1,52 @@
+{
+  "canvas": [
+    800,
+    900
+  ],
+  "png_scale": 2,
+  "layers": [
+    "01_antenna",
+    "02_cabinet",
+    "03_tv_shell",
+    "04_screen_bezel",
+    "05_screen",
+    "06_controls",
+    "07_drawer_tl",
+    "08_drawer_tr",
+    "09_drawer_bl",
+    "10_drawer_br"
+  ],
+  "screen_bounds": [
+    173,
+    245,
+    370,
+    287
+  ],
+  "drawer_hit_rects": [
+    [
+      70,
+      705,
+      328,
+      63
+    ],
+    [
+      402,
+      705,
+      328,
+      63
+    ],
+    [
+      70,
+      777,
+      328,
+      63
+    ],
+    [
+      402,
+      777,
+      328,
+      63
+    ]
+  ],
+  "notes": "All layers share canvas and transparent background. Open template is for top left only; animate or adapt for other drawers. Decoration overlay intentionally empty."
+}

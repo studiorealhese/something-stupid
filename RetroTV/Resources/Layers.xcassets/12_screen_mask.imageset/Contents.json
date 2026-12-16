@@ -1,0 +1,7 @@
+{
+  "images" : [
+    { "filename" : "12_screen_mask.png", "idiom" : "universal", "scale" : "2x" }
+  ],
+  "info" : { "author" : "xcode", "version" : 1 },
+  "properties" : { "template-rendering-intent" : "original" }
+}
