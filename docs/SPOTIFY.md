@@ -25,5 +25,5 @@ Scopes: `user-read-currently-playing user-read-playback-state`.
 2. Redirect URI: `retrotv-spotify://callback`. APIs: Web API. iOS bundle ID
    `com.studiorealhese.retrotv`.
 3. User Management → add each tester's Spotify email (max 5).
-4. Copy the **Client ID** (not the secret) into Codemagic env var
-   `SPOTIFY_CLIENT_ID` in group `retrotv_signing`, then rebuild.
+4. The **Client ID** (never the secret) is set as `SPOTIFY_CLIENT_ID` in
+   `project.yml`. It is public by design with PKCE.

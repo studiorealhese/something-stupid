@@ -25,6 +25,8 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     CODE_SIGN_STYLE: Automatic
+    # Spotify Client ID: public by design (PKCE, no client secret anywhere).
+    SPOTIFY_CLIENT_ID: b57c8fdb73024e1ea34665f8f46bdefd
 
 targets:
   RetroTV:
