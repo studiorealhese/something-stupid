@@ -180,14 +180,20 @@ private struct ScreenshotStep: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Take a clean Home Screen screenshot")
+                Text("Screenshot an empty Home Screen page")
                     .font(.title3.weight(.semibold))
+                Text("The widget shows a copy of your wallpaper, so the screenshot must show only wallpaper, with no apps. Anything in it ends up inside the widget.")
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.softInk)
                 VStack(alignment: .leading, spacing: 10) {
-                    numbered(1, "Go to the Home Screen page where the TV will live.")
-                    numbered(2, "Make sure the spot for the widget is empty. Move icons away or use an empty page with the same wallpaper.")
-                    numbered(3, "Press the side button and volume up together.")
-                    numbered(4, "Come back here and choose that screenshot.")
+                    numbered(1, "Touch and hold an empty spot on the Home Screen until the apps jiggle.")
+                    numbered(2, "Swipe left past your last page. You land on an empty page with just your wallpaper.")
+                    numbered(3, "Take a screenshot there: press the side button and volume up together.")
+                    numbered(4, "Tap Done, then come back here and choose that screenshot.")
                 }
+                Label("One empty-page screenshot works for any spot. You can put the TV wherever you like afterwards.", systemImage: "sparkles")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.softInk)
                 Label("Use the Home Screen, not the Lock Screen. They can show the wallpaper differently.", systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(Theme.softInk)
@@ -294,8 +300,10 @@ private struct DetectStep: View {
                         }
                     }
 
+                    IconScanStatus(model: model)
+
                     Toggle(isOn: $model.confirmedHomeScreen) {
-                        Text("This is my Home Screen (not the Lock Screen) and the widget spot is empty.")
+                        Text("This is my Home Screen (not the Lock Screen).")
                             .font(.subheadline)
                     }
                     .accessibilityIdentifier("setup.confirmHomeScreen")
@@ -305,6 +313,62 @@ private struct DetectStep: View {
                 }
             }
             .padding()
+        }
+    }
+}
+
+// MARK: - Icon checks
+
+/// Result of scanning the whole screenshot for app icons.
+private struct IconScanStatus: View {
+    var model: WidgetSetupModel
+
+    var body: some View {
+        Group {
+            if model.isDetectingIcons {
+                Label {
+                    Text("Checking for app icons…")
+                } icon: {
+                    ProgressView()
+                }
+            } else if model.looksLikeEmptyPage {
+                Label("Empty page: only wallpaper found. You can put the TV anywhere.", systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(.green)
+            } else {
+                Label("This screenshot has app icons. Spots with icons are marked in the next step. For a perfect result, use an empty page instead.",
+                      systemImage: "app.badge")
+                    .foregroundStyle(.orange)
+            }
+        }
+        .font(.footnote)
+        .accessibilityIdentifier("setup.iconScan")
+    }
+}
+
+/// Warning shown when the chosen widget area contains app icons.
+private struct IconsInCropWarning: View {
+    var model: WidgetSetupModel
+
+    var body: some View {
+        let icons = model.iconsInCrop
+        if !icons.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Label {
+                    Text("\(IconDetector.summary(of: icons)) \(icons.count == 1 ? "is" : "are") inside this spot, so \(icons.count == 1 ? "it" : "they") would show up inside the widget.")
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                .font(.footnote.weight(.semibold))
+                Text("Pick a spot without icons, or take the screenshot on an empty Home Screen page.")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.softInk)
+                Button("Choose a different screenshot") { model.clearScreenshot() }
+                    .font(.footnote)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
+            .accessibilityIdentifier("setup.iconsWarning")
         }
     }
 }
@@ -347,16 +411,30 @@ private struct PositionStep: View {
                                         .stroke(selected ? Color.white : Color.white.opacity(0.8),
                                                 style: StrokeStyle(lineWidth: selected ? 3 : 1.5, dash: selected ? [] : [5, 4])))
                                     .shadow(color: .black.opacity(0.4), radius: 1)
+                                    .overlay(alignment: .topTrailing) {
+                                        if model.slotHasIcons(slot) {
+                                            Image(systemName: "app.badge.fill")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(.white, .orange)
+                                                .padding(4)
+                                                .background(Circle().fill(.black.opacity(0.55)))
+                                                .padding(4)
+                                        }
+                                    }
                             }
                             .buttonStyle(.plain)
                             .frame(width: r.width, height: r.height)
                             .position(x: r.midX, y: r.midY)
                             .accessibilityLabel(slot.label(for: model.size))
+                            .accessibilityValue(model.slotHasIcons(slot) ? "Has app icons" : "")
                             .accessibilityAddTraits(selected ? .isSelected : [])
                         }
                     }
                 }
                 .padding(.horizontal)
+
+                IconsInCropWarning(model: model)
+                    .padding(.horizontal)
             }
         }
         .padding(.top, 8)
@@ -402,6 +480,8 @@ private struct AlignStep: View {
                         }
                     }
                     .frame(height: 300)
+
+                    IconsInCropWarning(model: model)
 
                     Text("The dashed box is the patch of wallpaper the widget will show. Anything inside it, like app icons or labels, gets baked in.")
                         .font(.footnote).foregroundStyle(Theme.softInk)
@@ -542,6 +622,9 @@ private struct PreviewStep: View {
                 }
                 .padding(.horizontal)
             }
+
+            IconsInCropWarning(model: model)
+                .padding(.horizontal)
 
             Toggle("Show widget edge", isOn: $showEdge)
                 .font(.footnote)

@@ -33,6 +33,11 @@ final class WidgetSetupModel {
     var errorMessage: String?
     var confirmedHomeScreen = false
 
+    // Icon detection (text labels found in the screenshot)
+    private(set) var detectedLabels: [DetectedLabel] = []
+    private(set) var isDetectingIcons = false
+    @ObservationIgnored private var detectionTask: Task<Void, Never>?
+
     // Layout
     private(set) var profile: HomeScreenProfile = HomeScreenProfiles.measured[0]
     private(set) var size: TVWidgetSize = .small
@@ -72,13 +77,50 @@ final class WidgetSetupModel {
             if let assessment, assessment.isBlocking {
                 errorMessage = Self.message(for: assessment.issues.first { $0 == .landscape || $0 == .tooSmall } ?? .tooSmall)
             }
+            startIconDetection(for: shot.image)
             step = .detect
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
+    private func startIconDetection(for image: CGImage) {
+        detectionTask?.cancel()
+        detectedLabels = []
+        isDetectingIcons = true
+        detectionTask = Task { [weak self] in
+            let labels = await Task.detached(priority: .userInitiated) {
+                IconDetector.detectLabels(in: image)
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            self.detectedLabels = labels
+            self.isDetectingIcons = false
+        }
+    }
+
+    /// App icons (found by their labels) inside the current crop.
+    var iconsInCrop: [DetectedLabel] {
+        IconDetector.labels(inside: cropRect, from: detectedLabels)
+    }
+
+    /// Whether a grid slot has app icons in it.
+    func slotHasIcons(_ slot: GridSlot) -> Bool {
+        !IconDetector.labels(inside: slotRect(slot), from: detectedLabels).isEmpty
+    }
+
+    /// True once detection has finished and found no app labels on the whole
+    /// Home Screen area, i.e. the screenshot is of an empty page.
+    var looksLikeEmptyPage: Bool {
+        guard let shot = screenshot, !isDetectingIcons else { return false }
+        // Ignore the status bar (time) and the Edit/Done buttons of jiggle mode at the very top.
+        let statusBar = CGFloat(shot.pixelSize.height) * 0.09
+        return !detectedLabels.contains { $0.pixelRect.minY > statusBar }
+    }
+
     func clearScreenshot() {
+        detectionTask?.cancel()
+        detectedLabels = []
+        isDetectingIcons = false
         screenshot = nil
         assessment = nil
         confirmedHomeScreen = false

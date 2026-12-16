@@ -47,12 +47,16 @@ Simulator results don’t prove the floating widget lines up on a real Home Scre
 ### Phase 2: the floating widget
 Seven-step flow (`RetroTV/Features/WidgetSetup`):
 1. **Intro:** an ordinary square widget next to a floating TV.
-2. **Screenshot:** instructions plus `PhotosPicker` with `preferredItemEncoding: .current`,
+2. **Screenshot:** asks for a screenshot of an **empty Home Screen page** (jiggle mode, swipe past the last page),
+   so the widget background is pure wallpaper and the TV can go in any spot. Uses `PhotosPicker` with `preferredItemEncoding: .current`,
    so the original PNG pixels are kept with no JPEG transcoding. Cancelling changes nothing.
 3. **Detect:** reads pixel size and EXIF orientation (rotation is applied), and suggests a
    device layout. Landscape and too-small images are blocked. Unusual proportions, a
    screenshot from another device, likely Display Zoom and estimated layouts get warnings.
    You confirm that it is a Home Screen (not a Lock Screen) screenshot.
+   **Icon check:** on-device text recognition (Vision) finds app labels, so the app can tell an empty page
+   from one with icons. Slots with icons get a badge, and Position, Align and Preview warn by name
+   ("Spotify and WhatsApp are inside this spot") before icons get baked into the widget.
 4. **Position:** Small (TV only) or Large (TV and cabinet). Tap one of the grid slots drawn over your screenshot.
 5. **Align:** drag the crop box, nudge in 1 px or 10 px steps, resize while keeping the aspect ratio, or reset to the grid.
    You can also set TV size and horizontal and vertical offset. A live widget preview shows the real crop and the TV together.

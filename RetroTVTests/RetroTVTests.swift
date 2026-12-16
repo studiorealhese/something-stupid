@@ -282,3 +282,39 @@ final class StoreTests: XCTestCase {
         XCTAssertNil(store.config(for: .small))
     }
 }
+
+final class IconDetectorTests: XCTestCase {
+    private func label(_ text: String, _ rect: CGRect) -> DetectedLabel {
+        DetectedLabel(text: text, pixelRect: rect)
+    }
+
+    func testVisionBoxIsFlippedToTopLeftPixels() {
+        let rect = IconDetector.pixelRect(fromVision: CGRect(x: 0.25, y: 0.75, width: 0.5, height: 0.1),
+                                          imageSize: CGSize(width: 1000, height: 2000))
+        XCTAssertEqual(rect.minX, 250, accuracy: 1e-6)
+        XCTAssertEqual(rect.minY, 300, accuracy: 1e-6) // (1 - 0.85) * 2000
+        XCTAssertEqual(rect.width, 500, accuracy: 1e-6)
+        XCTAssertEqual(rect.height, 200, accuracy: 1e-6)
+    }
+
+    func testOnlyLabelsCentredInsideCropCount() {
+        let crop = CGRect(x: 600, y: 1400, width: 500, height: 500)
+        let labels = [
+            label("Spotify", CGRect(x: 650, y: 1600, width: 120, height: 30)),   // inside
+            label("WhatsApp", CGRect(x: 900, y: 1600, width: 150, height: 30)),  // inside
+            label("Netflix", CGRect(x: 400, y: 1600, width: 120, height: 30)),   // left of crop
+            label("Edge", CGRect(x: 560, y: 1650, width: 60, height: 30)),       // grazes edge, centre outside
+        ]
+        let inside = IconDetector.labels(inside: crop, from: labels).map(\.text)
+        XCTAssertEqual(inside, ["Spotify", "WhatsApp"])
+        XCTAssertTrue(IconDetector.labels(inside: .zero, from: labels).isEmpty)
+    }
+
+    func testSummaryWording() {
+        let r = CGRect.zero
+        XCTAssertEqual(IconDetector.summary(of: []), "")
+        XCTAssertEqual(IconDetector.summary(of: [label("Spotify", r)]), "Spotify")
+        XCTAssertEqual(IconDetector.summary(of: [label("Spotify", r), label("WhatsApp", r)]), "Spotify and WhatsApp")
+        XCTAssertEqual(IconDetector.summary(of: [label("A", r), label("B", r), label("C", r), label("D", r)]), "A, B and 2 more")
+    }
+}
