@@ -173,6 +173,8 @@ final class ScreenStateBuilderTests: XCTestCase {
         XCTAssertEqual(myChannel.channelLabel, "Jam · you + Jules")
         XCTAssertEqual(builder(mine: mine, friends: ["j": close]).channels[1].status, "Jamming with you ♡")
         XCTAssertEqual(builder(channel: "j", mine: mine, friends: ["j": far]).state(at: now).channelLabel, "Same song")
+        XCTAssertEqual(ScreenStateBuilder.names(["Jules", "Alex"]), "Jules & Alex")
+        XCTAssertEqual(ScreenStateBuilder.names(["A", "B", "C", "D"]), "A, B & 2 more")
     }
 
     func testStaleFriendStatusShowsOffline() {

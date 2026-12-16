@@ -44,6 +44,16 @@ struct ScreenStateBuilder {
         return abs(mine.progress(at: date) - theirs.progress(at: date)) <= syncTolerance ? .inSync : .sameSong
     }
 
+    /// "Jules", "Jules & Alex", "Jules, Alex & 2 more".
+    static func names(_ list: [String]) -> String {
+        switch list.count {
+        case 0: return ""
+        case 1: return list[0]
+        case 2: return "\(list[0]) & \(list[1])"
+        default: return "\(list[0]), \(list[1]) & \(list.count - 2) more"
+        }
+    }
+
     /// Friends currently in sync with me.
     func jamPartners(at date: Date) -> [Profile] {
         connections.map(\.friend).filter { friend in
@@ -97,9 +107,12 @@ struct ScreenStateBuilder {
                                     artworkFileName: artworkFileName)
             if !snapshot.isPlaying {
                 state.channelLabel = "My channel • paused"
-            } else if let partner = jamPartners(at: date).first {
-                state.kind = .together
-                state.channelLabel = "Jam · you + \(partner.displayName)"
+            } else {
+                let partners = jamPartners(at: date).map(\.displayName)
+                if !partners.isEmpty {
+                    state.kind = .together
+                    state.channelLabel = "Jam · you + \(Self.names(partners))"
+                }
             }
             applyLyrics(to: &state, snapshot: snapshot, at: date)
             return state
