@@ -15,7 +15,7 @@ friends, stickers, messages and colour customisation are **not** in this version
 |---|---|
 | Source code, Xcode project spec, widget, tests, Codemagic config | Written |
 | Compiled with Xcode (app + widget) | **Yes.** Codemagic, Xcode `latest`, iOS Simulator, 2026-12-16 |
-| Unit tests (26) + UI tests (3) | **29 passed, 0 failed** on Codemagic (Simulator) |
+| Unit tests (33) + UI tests (3) | **36 passed, 0 failed** on Codemagic (Simulator) |
 | Physical iPhone test | **Not done yet.** Needs a TestFlight build (see below). |
 
 Simulator results don’t prove the floating widget lines up on a real Home Screen. Only a physical iPhone can show that.
