@@ -29,6 +29,8 @@ final class SocialModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fileStore: JSONFileStore
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    /// Refresh every 5 s instead of 20 s (while listening along).
+    @ObservationIgnored var fastPolling = false
     @ObservationIgnored private var lastPublished: (trackID: String?, playing: Bool, at: Date)?
 
     private enum Keys {
@@ -139,7 +141,8 @@ final class SocialModel {
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 20 * 1_000_000_000)
+                let seconds: UInt64 = (self?.fastPolling ?? false) ? 5 : 20
+                try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
                 await self?.refreshAll()
             }
         }

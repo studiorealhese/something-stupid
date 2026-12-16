@@ -71,6 +71,22 @@ final class MusicModel {
 
     var isSimulated: Bool { snapshot?.source == .simulated }
 
+    /// True when the saved Spotify session may start songs ("Listen along").
+    var canControlPlayback: Bool {
+        guard isSpotifyConnected, let tokens else { return false }
+        return tokens.scope.split(separator: " ").contains { $0 == SpotifyConfig.playbackControlScope }
+    }
+
+    /// Plays `track` from `positionMs` on the user's active Spotify device.
+    func play(_ track: TrackInfo, at positionMs: Int) async throws {
+        guard isSpotifyConnected else { throw SpotifyError.notAuthorized }
+        guard canControlPlayback else { throw SpotifyError.missingPlaybackScope }
+        let token = try await validAccessToken()
+        try await SpotifyAPI().play(trackID: track.id, positionMs: positionMs, accessToken: token)
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        await refreshNow()
+    }
+
     // MARK: Connect / disconnect
 
     func connect(using authSession: WebAuthenticationSession) async {

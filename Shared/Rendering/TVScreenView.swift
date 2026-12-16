@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Screen clip from `12_screen_mask.svg`. Coordinates are canvas units; `origin`
+/// Screen clip from `Design/v2/02_tv_core/12_screen_mask.svg`. Coordinates are canvas units; `origin`
 /// shifts the shape so it can clip a view that starts at the screen's corner.
 struct ScreenMaskShape: Shape {
     var canvasScale: CGFloat
@@ -10,16 +10,16 @@ struct ScreenMaskShape: Shape {
         let k = canvasScale
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: (x - origin.x) * k, y: (y - origin.y) * k) }
         var path = Path()
-        // M188 245 Q172 245 173 272 L185 505 Q186 532 214 532 L505 532
-        // Q529 532 530 505 L542 273 Q543 245 517 245 Z
-        path.move(to: p(188, 245))
-        path.addQuadCurve(to: p(173, 272), control: p(172, 245))
-        path.addLine(to: p(185, 505))
-        path.addQuadCurve(to: p(214, 532), control: p(186, 532))
-        path.addLine(to: p(505, 532))
-        path.addQuadCurve(to: p(530, 505), control: p(529, 532))
-        path.addLine(to: p(542, 273))
-        path.addQuadCurve(to: p(517, 245), control: p(543, 245))
+        // M326 385 Q337 350 382 349 Q599 336 815 349 Q865 354 869 392
+        // L829 687 Q822 716 785 719 H416 Q379 715 367 686 Z
+        path.move(to: p(326, 385))
+        path.addQuadCurve(to: p(382, 349), control: p(337, 350))
+        path.addQuadCurve(to: p(815, 349), control: p(599, 336))
+        path.addQuadCurve(to: p(869, 392), control: p(865, 354))
+        path.addLine(to: p(829, 687))
+        path.addQuadCurve(to: p(785, 719), control: p(822, 716))
+        path.addLine(to: p(416, 719))
+        path.addQuadCurve(to: p(367, 686), control: p(379, 715))
         path.closeSubpath()
         return path
     }
@@ -30,8 +30,9 @@ struct ScreenMaskShape: Shape {
     }
 }
 
-/// What the TV screen shows, drawn in screen units (370 × 287, the screen's
-/// size in the 800 × 900 canvas). Callers scale it to the TV's size. The
+/// What the TV screen shows, laid out at `TVCanvasSpec.screenDesignSize` and
+/// scaled up to the screen's size in the canvas (`size`). Callers scale it to
+/// the TV's size. The
 /// background (photo, video, pattern) is supplied by the caller because the
 /// app plays video while the widget shows a still frame.
 struct TVScreenView<Background: View>: View {
@@ -47,8 +48,19 @@ struct TVScreenView<Background: View>: View {
     @ViewBuilder var background: () -> Background
 
     static var size: CGSize { TVCanvasSpec.screenBounds.size }
+    static var designSize: CGSize { TVCanvasSpec.screenDesignSize }
 
     var body: some View {
+        screenContent
+            .frame(width: Self.designSize.width, height: Self.designSize.height)
+            .scaleEffect(TVCanvasSpec.screenContentScale)
+            .frame(width: Self.size.width, height: Self.size.height)
+            .clipped()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText)
+    }
+
+    private var screenContent: some View {
         ZStack {
             if state.kind == .off {
                 OffGlass()
@@ -56,7 +68,7 @@ struct TVScreenView<Background: View>: View {
                 screenColor.color
                 if hasMediaBackground {
                     background()
-                        .frame(width: Self.size.width, height: Self.size.height)
+                        .frame(width: Self.designSize.width, height: Self.designSize.height)
                         .modifier(BrightnessModifier(value: backgroundConfig.brightness))
                         .clipped()
                     Color.black.opacity(backgroundConfig.dim)
@@ -68,10 +80,8 @@ struct TVScreenView<Background: View>: View {
                 }
             }
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(width: Self.designSize.width, height: Self.designSize.height)
         .clipped()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
     }
 
     private var hasMediaBackground: Bool {
@@ -211,13 +221,17 @@ extension TVScreenView where Background == EmptyView {
 private struct OffGlass: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Color(white: 0x22 / 255.0)
+            Color(white: TVCanvasSpec.inkGray)
+            // The glint from `14_screen_reflection.svg`, in light grey on dark glass.
             Path { p in
-                // M204 272 Q195 290 200 320 in canvas units → screen-local.
-                p.move(to: CGPoint(x: 31, y: 27))
-                p.addQuadCurve(to: CGPoint(x: 27, y: 75), control: CGPoint(x: 22, y: 45))
+                p.move(to: CGPoint(x: 25, y: 66))
+                p.addQuadCurve(to: CGPoint(x: 72, y: 27), control: CGPoint(x: 33, y: 33))
+                p.move(to: CGPoint(x: 34, y: 86))
+                p.addLine(to: CGPoint(x: 38, y: 77))
+                p.move(to: CGPoint(x: 319, y: 250))
+                p.addQuadCurve(to: CGPoint(x: 349, y: 225), control: CGPoint(x: 343, y: 243))
             }
-            .stroke(Color(white: 0x66 / 255.0), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            .stroke(Color(white: 0x55 / 255.0), style: StrokeStyle(lineWidth: 5, lineCap: .round))
         }
     }
 }
@@ -262,7 +276,7 @@ struct BrightnessModifier: ViewModifier {
     }
 }
 
-/// A tiling pattern from `14_backgrounds` (400 pt tiles).
+/// A tiling pattern from `14_backgrounds` (256 pt tiles).
 struct PatternFill: View {
     var pattern: TVPatternID
 

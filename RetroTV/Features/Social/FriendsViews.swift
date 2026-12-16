@@ -36,6 +36,18 @@ struct FriendsView: View {
                             if app.currentChannel.id == channel.id {
                                 Text("ON").font(.system(.caption, design: .monospaced).weight(.bold))
                             }
+                            if !channel.isMe {
+                                Button { together = channel } label: {
+                                    Image(systemName: "headphones")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .frame(width: 44, height: 44)
+                                        .overlay(Circle().stroke(Theme.ink, lineWidth: 1.5).padding(4))
+                                }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(Theme.ink)
+                                .accessibilityLabel("Listen together")
+                                .accessibilityIdentifier("friends.together.\(channel.label)")
+                            }
                         }
                         .swipeActions {
                             if !channel.isMe {
@@ -298,38 +310,125 @@ struct InvitationView: View {
     }
 }
 
-/// "Listen together": honest about what Spotify allows.
+/// "Listen together": Jam status, listen along, and real Spotify Jam invites.
+/// Spotify has no public Jam API, so the app recognises a Jam by both phones
+/// playing the same song in sync, and "Listen along" follows a friend by
+/// starting their song on your own Spotify.
 struct ListenTogetherView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
+    @Environment(\.webAuthenticationSession) private var webAuth
     let channel: Channel
+    @State private var jamInvite: JamInvite?
 
     var body: some View {
-        let snapshot = app.social.friendListening[channel.id]
-        VStack(alignment: .leading, spacing: 16) {
-            HStack { Spacer(); SheetCloseButton() }
-            KitHeader(title: "Listen together", subtitle: "You + \(channel.name)")
-            if let track = snapshot?.track {
-                KitRow(title: track.title, subtitle: track.artist, showsChevron: false)
-                Button("Play this song in Spotify") {
-                    if let url = track.spotifyURL { openURL(url) }
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let theirs = app.social.friendListening[channel.id]
+            let together = ScreenStateBuilder.togetherness(mine: app.music.snapshot, theirs: theirs, at: context.date)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    HStack { Spacer(); SheetCloseButton() }
+                    KitHeader(title: "Listen together", subtitle: "You + \(channel.name)")
+                    statusCard(theirs: theirs, together: together)
+                    listenAlong(theirs: theirs)
+                    jamSection
+                    if let track = theirs?.track, let url = track.spotifyURL {
+                        Button("Just open their song in Spotify") { openURL(url) }
+                            .buttonStyle(.kitSecondary)
+                    }
                 }
-                .buttonStyle(.kitPrimary)
-                .disabled(track.spotifyURL == nil)
-                if track.spotifyURL == nil {
-                    Text("This is a demo song, so there's nothing to open.").font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
-                }
-            } else {
-                KitNotice(text: "\(channel.name) isn't playing anything right now.")
+                .padding(20)
             }
-            KitNotice(text: "A real shared session (Spotify Jam) can only be started inside the Spotify app: Spotify has no public Jam API. Start a Jam in Spotify and share its link in a note.")
-            Button("Open Spotify") { openURL(URL(string: "spotify:")!) }
-                .buttonStyle(.kitSecondary)
-            Spacer()
         }
-        .padding(20)
+        .sheet(item: $jamInvite) { invite in
+            ComposeNoteView(initialRecipientID: channel.id, initialText: invite.text).environment(app)
+        }
         .kitSheet()
     }
+
+    private func statusCard(theirs: PlaybackSnapshot?, together: ScreenStateBuilder.Togetherness) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch together {
+            case .inSync:
+                Label("You're jamming ♡", systemImage: "heart.fill").font(.system(.headline, design: .rounded))
+                Text("You're both on the same song at the same moment, so your TVs show it as a Jam and the lyrics line up.")
+            case .sameSong:
+                Label("Same song, different spot", systemImage: "music.note").font(.system(.headline, design: .rounded))
+                Text("Tap Listen along to catch up to \(channel.name).")
+            case .apart:
+                if let track = theirs?.track, theirs?.isPlaying == true {
+                    Label("\(channel.name) is playing", systemImage: "music.note").font(.system(.headline, design: .rounded))
+                    Text("\(track.title) · \(track.artist)")
+                } else {
+                    Label("\(channel.name) isn't playing right now", systemImage: "moon.zzz").font(.system(.headline, design: .rounded))
+                }
+            }
+        }
+        .font(.system(.subheadline, design: .rounded))
+        .foregroundStyle(Theme.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.card))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.ink, lineWidth: 2))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("together.status")
+    }
+
+    @ViewBuilder
+    private func listenAlong(theirs: PlaybackSnapshot?) -> some View {
+        let following = app.listeningAlongWith == channel.id
+        Text("Listen along").font(.system(.title3, design: .rounded).weight(.bold))
+        Text("Your Spotify follows \(channel.name): same song, same spot, and it keeps up when they skip. Works while this app is open. Needs Spotify Premium.")
+            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+        if channel.isDemo {
+            KitNotice(text: "\(channel.name) is a demo friend, so there's no real Spotify to follow. Invite a real friend to try it.")
+        } else if !app.music.isSpotifyConnected {
+            Button("Connect Spotify first") { app.router.present(.spotify) }.buttonStyle(.kitPrimary)
+        } else if !app.music.canControlPlayback {
+            Button("Reconnect Spotify to allow it") {
+                Task {
+                    app.music.disconnect()
+                    await app.music.connect(using: webAuth)
+                }
+            }
+            .buttonStyle(.kitPrimary)
+        } else if following {
+            Button("Stop listening along") { app.stopListeningAlong() }
+                .buttonStyle(.kitSecondary)
+                .accessibilityIdentifier("together.stop")
+        } else {
+            Button("Listen along with \(channel.name)") { Task { await app.startListeningAlong(with: channel.id) } }
+                .buttonStyle(.kitPrimary)
+                .disabled(theirs?.track == nil)
+                .accessibilityIdentifier("together.listenAlong")
+        }
+        if let message = app.listenAlongMessage { KitNotice(text: message, tone: .error) }
+    }
+
+    @ViewBuilder
+    private var jamSection: some View {
+        Text("Start a real Spotify Jam").font(.system(.title3, design: .rounded).weight(.bold))
+        Text("1. In Spotify, tap the speaker icon → Start a Jam.\n2. Tap Invite → Copy link.\n3. Come back and send it to \(channel.name) in a note.")
+            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+        HStack(spacing: 10) {
+            Button("Open Spotify") { openURL(URL(string: "spotify:")!) }
+                .buttonStyle(.kitSecondary)
+            Button("Send Jam link") {
+                let pasted = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let looksLikeJam = pasted.contains("spotify.link") || pasted.contains("open.spotify.com")
+                jamInvite = JamInvite(text: looksLikeJam ? "Join my Jam ♡ \(pasted)\n" : "Join my Jam ♡ (paste the link here)\n")
+            }
+            .buttonStyle(.kitPrimary)
+            .accessibilityIdentifier("together.sendJam")
+        }
+        Text("When you're both in the Jam, your TVs show \"Jam · in sync\" with the lyrics.")
+            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+    }
+}
+
+private struct JamInvite: Identifiable {
+    let id = UUID()
+    var text: String
 }
 
 /// "Connect Spotify".

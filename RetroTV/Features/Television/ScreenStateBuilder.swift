@@ -30,6 +30,27 @@ struct ScreenStateBuilder {
     var artworkFileName: String?
 
     static let staleAfter: TimeInterval = 10 * 60
+    /// Two players this close in the same song are treated as listening in sync
+    /// (what a Spotify Jam looks like from the outside).
+    static let syncTolerance: Int = 12_000
+
+    enum Togetherness: Equatable { case apart, sameSong, inSync }
+
+    /// Compares my playback with a friend's. Spotify has no Jam API, so a Jam
+    /// is recognised by both phones reporting the same song at the same moment.
+    static func togetherness(mine: PlaybackSnapshot?, theirs: PlaybackSnapshot?, at date: Date) -> Togetherness {
+        guard let mine, let theirs, mine.isPlaying, theirs.isPlaying,
+              let a = mine.track?.id, a == theirs.track?.id else { return .apart }
+        return abs(mine.progress(at: date) - theirs.progress(at: date)) <= syncTolerance ? .inSync : .sameSong
+    }
+
+    /// Friends currently in sync with me.
+    func jamPartners(at date: Date) -> [Profile] {
+        connections.map(\.friend).filter { friend in
+            guard let theirs = friendListening[friend.id], !theirs.isStale(at: date, maxAge: Self.staleAfter) else { return false }
+            return Self.togetherness(mine: mySnapshot, theirs: theirs, at: date) == .inSync
+        }
+    }
 
     var channels: [Channel] {
         var list = [Channel(id: CustomizationModel.myChannel, number: 1, name: "Me", isMe: true, isDemo: false,
@@ -37,8 +58,16 @@ struct ScreenStateBuilder {
         for (i, connection) in connections.enumerated() {
             let snapshot = friendListening[connection.friend.id]
             let live = snapshot.map { $0.isPlaying && !$0.isStale(at: .now, maxAge: Self.staleAfter) } ?? false
+            var status = live ? "Listening now" : "Offline"
+            if live {
+                switch Self.togetherness(mine: mySnapshot, theirs: snapshot, at: .now) {
+                case .inSync: status = "Jamming with you ♡"
+                case .sameSong: status = "Same song as you"
+                case .apart: break
+                }
+            }
             list.append(Channel(id: connection.friend.id, number: i + 2, name: connection.friend.displayName, isMe: false,
-                                isDemo: connection.friend.isDemo, status: live ? "Listening now" : "Offline"))
+                                isDemo: connection.friend.isDemo, status: status))
         }
         return list
     }
@@ -66,7 +95,12 @@ struct ScreenStateBuilder {
             var state = ScreenState(kind: .song, channelLabel: "My channel", title: track.title, subtitle: track.artist,
                                     track: track, displayMode: displayMode, isSimulated: snapshot.source == .simulated,
                                     artworkFileName: artworkFileName)
-            if !snapshot.isPlaying { state.channelLabel = "My channel • paused" }
+            if !snapshot.isPlaying {
+                state.channelLabel = "My channel • paused"
+            } else if let partner = jamPartners(at: date).first {
+                state.kind = .together
+                state.channelLabel = "Jam · you + \(partner.displayName)"
+            }
             applyLyrics(to: &state, snapshot: snapshot, at: date)
             return state
         }
@@ -82,10 +116,11 @@ struct ScreenStateBuilder {
         }
         let simulated = snapshot.source == .simulated || (friend?.isDemo ?? false)
         var state: ScreenState
-        if let mine = mySnapshot, mine.isPlaying, snapshot.isPlaying, mine.track?.id == track.id {
-            state = ScreenState(kind: .together, channelLabel: "Listening together", title: track.title,
-                                subtitle: "You + \(name)", track: track, displayMode: displayMode, isSimulated: simulated,
-                                artworkFileName: artworkFileName)
+        let together = Self.togetherness(mine: mySnapshot, theirs: snapshot, at: date)
+        if together != .apart {
+            state = ScreenState(kind: .together, channelLabel: together == .inSync ? "Jam · in sync" : "Same song",
+                                title: track.title, subtitle: "You + \(name)", track: track, displayMode: displayMode,
+                                isSimulated: simulated, artworkFileName: artworkFileName)
         } else {
             state = ScreenState(kind: .song, channelLabel: "\(name) • \(snapshot.isPlaying ? "on air" : "paused")",
                                 title: track.title, subtitle: track.artist, track: track, displayMode: displayMode,

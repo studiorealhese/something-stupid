@@ -1,0 +1,26 @@
+{
+  "canvas": [
+    1200,
+    1200
+  ],
+  "stack": [
+    "02_cabinet",
+    "07_drawer_left",
+    "08_drawer_right",
+    "09_drawer_center",
+    "10_legs",
+    "03_tv_shell",
+    "04_screen_bezel",
+    "05_screen",
+    "06_controls",
+    "14_screen_reflection",
+    "01_antenna",
+    "13_decoration_overlay"
+  ],
+  "screen_mask": "12_screen_mask",
+  "optional": [
+    "01_antenna",
+    "14_screen_reflection"
+  ],
+  "closed_default": true
+}

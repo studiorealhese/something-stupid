@@ -1,0 +1,1022 @@
+[
+  {
+    "file": "00_reference/approved_home_concept.png",
+    "size": [
+      941,
+      1672
+    ],
+    "alpha": false,
+    "usage": "reference only",
+    "svg": null
+  },
+  {
+    "file": "01_brand/app_icon_1024.png",
+    "size": [
+      1024,
+      1024
+    ],
+    "alpha": false,
+    "usage": "app/widget asset candidate",
+    "svg": "01_brand/app_icon_1024.svg"
+  },
+  {
+    "file": "02_tv_core/00_default_composite.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/00_default_composite.svg"
+  },
+  {
+    "file": "02_tv_core/01_antenna.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/01_antenna.svg"
+  },
+  {
+    "file": "02_tv_core/02_cabinet.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/02_cabinet.svg"
+  },
+  {
+    "file": "02_tv_core/03_tv_shell.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/03_tv_shell.svg"
+  },
+  {
+    "file": "02_tv_core/04_screen_bezel.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/04_screen_bezel.svg"
+  },
+  {
+    "file": "02_tv_core/05_screen.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/05_screen.svg"
+  },
+  {
+    "file": "02_tv_core/06_controls.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/06_controls.svg"
+  },
+  {
+    "file": "02_tv_core/07_drawer_left.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/07_drawer_left.svg"
+  },
+  {
+    "file": "02_tv_core/08_drawer_right.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/08_drawer_right.svg"
+  },
+  {
+    "file": "02_tv_core/09_drawer_center.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/09_drawer_center.svg"
+  },
+  {
+    "file": "02_tv_core/10_legs.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/10_legs.svg"
+  },
+  {
+    "file": "02_tv_core/11_drawer_interior.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/11_drawer_interior.svg"
+  },
+  {
+    "file": "02_tv_core/12_screen_mask.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/12_screen_mask.svg"
+  },
+  {
+    "file": "02_tv_core/13_decoration_overlay.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/13_decoration_overlay.svg"
+  },
+  {
+    "file": "02_tv_core/14_screen_reflection.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/14_screen_reflection.svg"
+  },
+  {
+    "file": "02_tv_core/screen_off.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/screen_off.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/boxy_preview.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/boxy_preview.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/boxy_shell.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/boxy_shell.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/bubble_preview.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/bubble_preview.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/bubble_shell.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/bubble_shell.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/cat_preview.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/cat_preview.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/cat_shell.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/cat_shell.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/classic_preview.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/classic_preview.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/classic_shell.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/classic_shell.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/oval_preview.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/oval_preview.svg"
+  },
+  {
+    "file": "02_tv_core/shapes/oval_shell.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/shapes/oval_shell.svg"
+  },
+  {
+    "file": "02_tv_core/tv_only.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "02_tv_core/tv_only.svg"
+  },
+  {
+    "file": "03_widget/classic_tv.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "03_widget/classic_tv.svg"
+  },
+  {
+    "file": "03_widget/floating_tv.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "03_widget/floating_tv.svg"
+  },
+  {
+    "file": "04_main_ui/home.png",
+    "size": [
+      900,
+      1800
+    ],
+    "alpha": false,
+    "usage": "reference only",
+    "svg": "04_main_ui/home.svg"
+  },
+  {
+    "file": "07_customization/accessories/books.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "07_customization/accessories/books.svg"
+  },
+  {
+    "file": "07_customization/accessories/lava_lamp.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "07_customization/accessories/lava_lamp.svg"
+  },
+  {
+    "file": "07_customization/accessories/plant.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "07_customization/accessories/plant.svg"
+  },
+  {
+    "file": "07_customization/accessories/polaroid.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "07_customization/accessories/polaroid.svg"
+  },
+  {
+    "file": "07_customization/accessories/ribbon.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "07_customization/accessories/ribbon.svg"
+  },
+  {
+    "file": "07_customization/accessories/sleeping_cat.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "07_customization/accessories/sleeping_cat.svg"
+  },
+  {
+    "file": "07_customization/accessories/star_figure.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "07_customization/accessories/star_figure.svg"
+  },
+  {
+    "file": "07_customization/customize.png",
+    "size": [
+      900,
+      1800
+    ],
+    "alpha": false,
+    "usage": "reference only",
+    "svg": "07_customization/customize.svg"
+  },
+  {
+    "file": "08_notes_letters/drawer_empty.png",
+    "size": [
+      900,
+      1800
+    ],
+    "alpha": false,
+    "usage": "reference only",
+    "svg": "08_notes_letters/drawer_empty.svg"
+  },
+  {
+    "file": "08_notes_letters/drawer_filled.png",
+    "size": [
+      900,
+      1800
+    ],
+    "alpha": false,
+    "usage": "reference only",
+    "svg": "08_notes_letters/drawer_filled.svg"
+  },
+  {
+    "file": "08_notes_letters/envelope_closed.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "08_notes_letters/envelope_closed.svg"
+  },
+  {
+    "file": "08_notes_letters/envelope_open.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "08_notes_letters/envelope_open.svg"
+  },
+  {
+    "file": "08_notes_letters/paper_grid.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "08_notes_letters/paper_grid.svg"
+  },
+  {
+    "file": "08_notes_letters/paper_lined.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "08_notes_letters/paper_lined.svg"
+  },
+  {
+    "file": "08_notes_letters/paper_plain.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "08_notes_letters/paper_plain.svg"
+  },
+  {
+    "file": "09_stickers_gifts/gift_box.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/gift_box.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_bow.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_bow.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_burst.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_burst.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_butterfly.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_butterfly.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_cassette.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_cassette.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_cat_star.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_cat_star.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_cherries.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_cherries.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_fish.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_fish.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_flower.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_flower.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_heart.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_heart.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_lightning.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_lightning.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_moon.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_moon.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_record.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_record.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_smile.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_smile.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_spark.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_spark.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_star.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_star.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_star_boots.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_star_boots.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_sun.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_sun.svg"
+  },
+  {
+    "file": "09_stickers_gifts/sticker_wave.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "09_stickers_gifts/sticker_wave.svg"
+  },
+  {
+    "file": "13_icons/back.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/back.svg"
+  },
+  {
+    "file": "13_icons/check.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/check.svg"
+  },
+  {
+    "file": "13_icons/close.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/close.svg"
+  },
+  {
+    "file": "13_icons/friends.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/friends.svg"
+  },
+  {
+    "file": "13_icons/note.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/note.svg"
+  },
+  {
+    "file": "13_icons/photo.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/photo.svg"
+  },
+  {
+    "file": "13_icons/plus.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/plus.svg"
+  },
+  {
+    "file": "13_icons/rotate.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/rotate.svg"
+  },
+  {
+    "file": "13_icons/settings.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/settings.svg"
+  },
+  {
+    "file": "13_icons/trash.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/trash.svg"
+  },
+  {
+    "file": "13_icons/widget.png",
+    "size": [
+      180,
+      180
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "13_icons/widget.svg"
+  },
+  {
+    "file": "14_backgrounds/black.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": false,
+    "usage": "app/widget asset candidate",
+    "svg": "14_backgrounds/black.svg"
+  },
+  {
+    "file": "14_backgrounds/checker.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": false,
+    "usage": "app/widget asset candidate",
+    "svg": "14_backgrounds/checker.svg"
+  },
+  {
+    "file": "14_backgrounds/dots.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": false,
+    "usage": "app/widget asset candidate",
+    "svg": "14_backgrounds/dots.svg"
+  },
+  {
+    "file": "14_backgrounds/grid.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": false,
+    "usage": "app/widget asset candidate",
+    "svg": "14_backgrounds/grid.svg"
+  },
+  {
+    "file": "14_backgrounds/stars.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": false,
+    "usage": "app/widget asset candidate",
+    "svg": "14_backgrounds/stars.svg"
+  },
+  {
+    "file": "14_backgrounds/stripes.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": false,
+    "usage": "app/widget asset candidate",
+    "svg": "14_backgrounds/stripes.svg"
+  },
+  {
+    "file": "14_backgrounds/white.png",
+    "size": [
+      512,
+      512
+    ],
+    "alpha": false,
+    "usage": "app/widget asset candidate",
+    "svg": "14_backgrounds/white.svg"
+  },
+  {
+    "file": "15_animation_frames/empty/drawer_open_00.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/empty/drawer_open_00.svg"
+  },
+  {
+    "file": "15_animation_frames/empty/drawer_open_01.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/empty/drawer_open_01.svg"
+  },
+  {
+    "file": "15_animation_frames/empty/drawer_open_02.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/empty/drawer_open_02.svg"
+  },
+  {
+    "file": "15_animation_frames/empty/drawer_open_03.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/empty/drawer_open_03.svg"
+  },
+  {
+    "file": "15_animation_frames/empty/drawer_open_04.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/empty/drawer_open_04.svg"
+  },
+  {
+    "file": "15_animation_frames/empty/drawer_open_05.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/empty/drawer_open_05.svg"
+  },
+  {
+    "file": "15_animation_frames/empty/drawer_open_06.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/empty/drawer_open_06.svg"
+  },
+  {
+    "file": "15_animation_frames/empty/drawer_open_07.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/empty/drawer_open_07.svg"
+  },
+  {
+    "file": "15_animation_frames/empty/drawer_open_08.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/empty/drawer_open_08.svg"
+  },
+  {
+    "file": "15_animation_frames/filled/drawer_open_00.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/filled/drawer_open_00.svg"
+  },
+  {
+    "file": "15_animation_frames/filled/drawer_open_01.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/filled/drawer_open_01.svg"
+  },
+  {
+    "file": "15_animation_frames/filled/drawer_open_02.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/filled/drawer_open_02.svg"
+  },
+  {
+    "file": "15_animation_frames/filled/drawer_open_03.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/filled/drawer_open_03.svg"
+  },
+  {
+    "file": "15_animation_frames/filled/drawer_open_04.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/filled/drawer_open_04.svg"
+  },
+  {
+    "file": "15_animation_frames/filled/drawer_open_05.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/filled/drawer_open_05.svg"
+  },
+  {
+    "file": "15_animation_frames/filled/drawer_open_06.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/filled/drawer_open_06.svg"
+  },
+  {
+    "file": "15_animation_frames/filled/drawer_open_07.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/filled/drawer_open_07.svg"
+  },
+  {
+    "file": "15_animation_frames/filled/drawer_open_08.png",
+    "size": [
+      1200,
+      1200
+    ],
+    "alpha": true,
+    "usage": "app/widget asset candidate",
+    "svg": "15_animation_frames/filled/drawer_open_08.svg"
+  }
+]

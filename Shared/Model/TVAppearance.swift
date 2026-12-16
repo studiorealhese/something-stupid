@@ -43,9 +43,9 @@ struct TVColor: Codable, Hashable {
     private static func unit(_ v: Double) -> Double { v.isFinite ? min(max(v, 0), 1) : 1 }
 }
 
-/// Tileable patterns from `14_backgrounds` (Shared/Art.xcassets, 400 × 400 pt).
+/// Tileable patterns from `14_backgrounds` (Shared/Art.xcassets, 256 × 256 pt).
 enum TVPatternID: String, Codable, CaseIterable, Identifiable {
-    case dots, checker, stripes, grid, white, charcoal
+    case dots, checker, stripes, grid, stars, white, charcoal
 
     var id: String { rawValue }
     var assetName: String { "pattern_\(rawValue)" }
@@ -56,6 +56,7 @@ enum TVPatternID: String, Codable, CaseIterable, Identifiable {
         case .checker: return "Checker"
         case .stripes: return "Stripes"
         case .grid: return "Grid"
+        case .stars: return "Stars"
         case .white: return "White"
         case .charcoal: return "Charcoal"
         }
@@ -63,7 +64,26 @@ enum TVPatternID: String, Codable, CaseIterable, Identifiable {
 
     var isDark: Bool { self == .charcoal }
     /// Patterns that make sense layered over the TV body (plain fills do not).
-    static let bodyPatterns: [TVPatternID] = [.dots, .checker, .stripes, .grid]
+    static let bodyPatterns: [TVPatternID] = [.dots, .checker, .stripes, .grid, .stars]
+}
+
+/// TV body silhouettes from `02_tv_core/shapes`. All share the same screen.
+enum TVShapeID: String, Codable, CaseIterable, Identifiable {
+    case classic, bubble, boxy, cat, oval
+
+    var id: String { rawValue }
+    var shellAssetName: String { "shell_\(rawValue)" }
+    var previewAssetName: String { "shape_preview_\(rawValue)" }
+
+    var displayName: String {
+        switch self {
+        case .classic: return "Classic"
+        case .bubble: return "Bubble"
+        case .boxy: return "Boxy"
+        case .cat: return "Kitty"
+        case .oval: return "Oval"
+        }
+    }
 }
 
 /// How the television is dressed. Colours multiply the grayscale artwork, so
@@ -77,6 +97,10 @@ struct TVAppearance: Codable, Hashable {
     /// Free-positioned items layered over the TV, drawn in ascending `zIndex`.
     var decorations: [TVDecoration] = []
     var themeID: String = "grayscale"
+    var shape: TVShapeID = .classic
+    var showsAntenna: Bool = false
+    /// 2 = 1200 × 1200 canvas (v2 artwork). Older saves are migrated on load.
+    var canvasVersion: Int = 2
 
     static let `default` = TVAppearance()
 
@@ -90,11 +114,23 @@ struct TVAppearance: Codable, Hashable {
         bodyPattern = try c.decodeIfPresent(TVPatternID.self, forKey: .bodyPattern)
         decorations = try c.decodeIfPresent([TVDecoration].self, forKey: .decorations) ?? []
         themeID = try c.decodeIfPresent(String.self, forKey: .themeID) ?? "grayscale"
+        shape = (try? c.decodeIfPresent(TVShapeID.self, forKey: .shape)) ?? .classic
+        showsAntenna = try c.decodeIfPresent(Bool.self, forKey: .showsAntenna) ?? false
+        let version = try c.decodeIfPresent(Int.self, forKey: .canvasVersion) ?? 1
+        if version < 2 {
+            decorations = decorations.map { d in
+                var m = d
+                m.center = TVCanvasSpec.migrateV1(d.center)
+                m.size = CGSize(width: d.size.width * TVCanvasSpec.v1Scale, height: d.size.height * TVCanvasSpec.v1Scale)
+                return m.sanitized()
+            }
+        }
+        canvasVersion = 2
     }
 
     /// Body colour presets offered in the studio (the first is the default).
     static let bodyPresets: [TVColor] = [
-        .white, TVColor(hex: 0xDDDDDD), TVColor(hex: 0x9A9A9A), TVColor(hex: 0x5A5A5A),
+        .white, TVColor(hex: 0xDDDDDD), TVColor(hex: 0xA8A8A8), TVColor(hex: 0x555555), TVColor(hex: 0x2A2A2A),
         TVColor(hex: 0xF6C9C9), TVColor(hex: 0xF9E3A6), TVColor(hex: 0xC8E6C9),
         TVColor(hex: 0xBFD7F2), TVColor(hex: 0xD9C8F0), TVColor(hex: 0xF7D3B5),
     ]
@@ -105,7 +141,7 @@ struct TVAppearance: Codable, Hashable {
     ]
 }
 
-/// A sticker or accessory placed in the shared 800 × 900 canvas. Placement is
+/// A sticker or accessory placed in the shared 1200 × 1200 canvas. Placement is
 /// kept apart from ownership: `itemID` points at an inventory item, which says
 /// who owns it and where it came from.
 struct TVDecoration: Codable, Hashable, Identifiable {
@@ -119,7 +155,7 @@ struct TVDecoration: Codable, Hashable, Identifiable {
     var kind: Kind
     /// Asset catalog image name for built-in stickers (transparent PNG).
     var assetName: String
-    /// Centre in canvas coordinates (0…800, 0…900).
+    /// Centre in canvas coordinates (0…1200, 0…1200).
     var center: CGPoint
     /// Size in canvas points before `scale`.
     var size: CGSize

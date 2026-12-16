@@ -129,7 +129,7 @@ struct NoteDetailView: View {
             KitHeader(title: "From \(note.sender.displayName)", subtitle: "Received \(note.createdAt.formatted(.relative(presentation: .named)))")
             if opened {
                 NotePaperView(paper: note.paper) {
-                    Text(note.body)
+                    Text(linkified(note.body))
                         .font(.system(size: 19, design: .serif))
                         .foregroundStyle(Color(white: TVCanvasSpec.inkGray))
                         .textSelection(.enabled)
@@ -252,6 +252,8 @@ struct ComposeNoteView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     var initialRecipientID: String?
+    /// Prefilled after the greeting (e.g. a Spotify Jam link).
+    var initialText: String? = nil
     @State private var recipientID: String = ""
     @State private var paper: NotePaper = .lined
     @State private var text = ""
@@ -323,7 +325,9 @@ struct ComposeNoteView: View {
                 if recipientID.isEmpty {
                     recipientID = initialRecipientID.flatMap { id in friends.first { $0.id == id }?.id } ?? friends.first?.id ?? ""
                 }
-                if text.isEmpty, !recipientID.isEmpty { text = "Dear \(name(of: recipientID, in: friends)),\n" }
+                if text.isEmpty, !recipientID.isEmpty {
+                    text = "Dear \(name(of: recipientID, in: friends)),\n" + (initialText ?? "")
+                }
             }
         }
         .kitSheet()
@@ -432,4 +436,19 @@ extension EnvironmentValues {
         get { self[WriteNoteKey.self] }
         set { self[WriteNoteKey.self] = newValue }
     }
+}
+
+/// Note text with web links made tappable (Spotify Jam invites, songs…).
+func linkified(_ text: String) -> AttributedString {
+    var result = AttributedString(text)
+    guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return result }
+    let ns = text as NSString
+    for match in detector.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+        guard let url = match.url, ["https", "http", "spotify"].contains(url.scheme?.lowercased() ?? ""),
+              let range = Range(match.range, in: text),
+              let lower = AttributedString.Index(range.lowerBound, within: result),
+              let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
+        result[lower..<upper].link = url
+    }
+    return result
 }

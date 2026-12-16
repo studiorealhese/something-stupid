@@ -10,46 +10,57 @@ final class CanvasAndDrawerTests: XCTestCase {
         XCTAssertEqual(TVCanvasSpec.fitScale(in: .zero), 0)
     }
 
-    func testDrawerRectsMatchManifest() {
-        XCTAssertEqual(DrawerID.allCases.count, 4)
-        XCTAssertEqual(DrawerID.topLeft.closedRect, CGRect(x: 70, y: 705, width: 328, height: 63))
-        XCTAssertEqual(DrawerID.bottomRight.closedRect, CGRect(x: 402, y: 777, width: 328, height: 63))
+    func testDrawerRectsMatchArtwork() {
+        XCTAssertEqual(DrawerID.allCases.count, 3)
+        XCTAssertEqual(DrawerID.left.closedRect, CGRect(x: 148, y: 925, width: 190, height: 181))
+        XCTAssertEqual(DrawerID.center.closedRect, CGRect(x: 353, y: 925, width: 494, height: 181))
+        XCTAssertEqual(DrawerID.right.closedRect, CGRect(x: 862, y: 925, width: 190, height: 181))
+        XCTAssertEqual(DrawerID.visualOrder, [.left, .center, .right])
     }
 
-    func testOpenFrontMatchesTemplate() {
-        // 11_drawer_open_template: open front at (42, 755, 388 × 63).
-        let open = DrawerGeometry.frontRect(closed: DrawerID.topLeft.closedRect, progress: 1)
-        XCTAssertEqual(open.minY, 755, accuracy: 0.5)
-        XCTAssertEqual(open.width, 388, accuracy: 0.5)
-        XCTAssertEqual(open.minX, 42, accuracy: 2.5) // template is 2 px off-centre
-        XCTAssertEqual(DrawerGeometry.frontRect(closed: DrawerID.topLeft.closedRect, progress: 0), DrawerID.topLeft.closedRect)
+    func testOpenFrontMatchesAnimationFrame() {
+        // 15_animation_frames/filled/drawer_open_08: open front at (341, 1013, 518 × 146).
+        let open = DrawerGeometry.frontRect(closed: DrawerID.center.closedRect, progress: 1)
+        XCTAssertEqual(open.minX, 341, accuracy: 0.5)
+        XCTAssertEqual(open.minY, 1013, accuracy: 0.5)
+        XCTAssertEqual(open.width, 518, accuracy: 0.5)
+        XCTAssertEqual(open.height, 146, accuracy: 0.5)
+        XCTAssertEqual(DrawerGeometry.frontRect(closed: DrawerID.center.closedRect, progress: 0), DrawerID.center.closedRect)
     }
 
-    func testDepthShapeIsClosedAtZeroAndSpansAtOne() {
-        let r = DrawerID.topRight.closedRect
-        let outer = DrawerGeometry.outerDepth(closed: r, progress: 1)
-        XCTAssertEqual(outer[0], CGPoint(x: r.minX, y: r.minY))
-        XCTAssertEqual(outer[3].y, r.minY + 50, accuracy: 0.001)
-        let inner = DrawerGeometry.innerDepth(closed: r, progress: 1)
-        XCTAssertEqual(inner[2].y, r.minY + 28, accuracy: 0.001)
-        XCTAssertTrue(DrawerDepthShape(closedRect: r, part: .outer, progress: 0, canvasScale: 1)
-            .path(in: .zero).isEmpty)
+    func testOpenDrawersStayOnTheCanvasAndApart() {
+        let left = DrawerGeometry.frontRect(closed: DrawerID.left.closedRect, progress: 1)
+        let right = DrawerGeometry.frontRect(closed: DrawerID.right.closedRect, progress: 1)
+        let canvas = CGRect(origin: .zero, size: TVCanvasSpec.canvasSize)
+        XCTAssertTrue(canvas.contains(left) && canvas.contains(right))
+        XCTAssertLessThan(left.maxX, DrawerID.center.closedRect.minX)
+        XCTAssertGreaterThan(right.minX, DrawerID.center.closedRect.maxX)
     }
 
     func testProgressIsClamped() {
-        let r = DrawerID.bottomLeft.closedRect
+        let r = DrawerID.left.closedRect
         XCTAssertEqual(DrawerGeometry.frontRect(closed: r, progress: 3), DrawerGeometry.frontRect(closed: r, progress: 1))
+    }
+
+    func testScreenMaskFitsScreenBounds() {
+        let box = ScreenMaskShape(canvasScale: 1).path(in: .zero).boundingRect
+        let b = TVCanvasSpec.screenBounds
+        XCTAssertEqual(box.minX, b.minX, accuracy: 1)
+        XCTAssertEqual(box.maxX, b.maxX, accuracy: 1)
+        XCTAssertEqual(box.maxY, b.maxY, accuracy: 1)
+        XCTAssertEqual(box.minY, b.minY, accuracy: 4)
+        XCTAssertEqual(TVCanvasSpec.screenDesignSize.width / TVCanvasSpec.screenDesignSize.height, b.width / b.height, accuracy: 0.01)
     }
 
     func testOnlyOneDrawerOpensAtATime() {
         let defaults = UserDefaults(suiteName: "RetroTVTests.\(UUID().uuidString)")!
         let model = TelevisionModel(defaults: defaults)
-        model.toggle(.topLeft)
-        XCTAssertTrue(model.isOpen(.topLeft))
-        model.toggle(.bottomRight)
-        XCTAssertFalse(model.isOpen(.topLeft))
-        XCTAssertTrue(model.isOpen(.bottomRight))
-        model.toggle(.bottomRight)
+        model.toggle(.center)
+        XCTAssertTrue(model.isOpen(.center))
+        model.toggle(.right)
+        XCTAssertFalse(model.isOpen(.center))
+        XCTAssertTrue(model.isOpen(.right))
+        model.toggle(.right)
         XCTAssertNil(model.openDrawer)
     }
 

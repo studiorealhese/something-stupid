@@ -5,12 +5,24 @@ import UIKit
 /// One full-canvas artwork layer, optionally tinted. Colours multiply the
 /// grayscale art, so black outlines stay black and white fills take the colour.
 struct TVLayerImage: View {
-    var layer: TVCanvasSpec.Layer
+    var assetName: String
     var canvasScale: CGFloat
     var tint: TVColor = .white
 
+    init(layer: TVCanvasSpec.Layer, canvasScale: CGFloat, tint: TVColor = .white) {
+        self.assetName = layer.rawValue
+        self.canvasScale = canvasScale
+        self.tint = tint
+    }
+
+    init(assetName: String, canvasScale: CGFloat, tint: TVColor = .white) {
+        self.assetName = assetName
+        self.canvasScale = canvasScale
+        self.tint = tint
+    }
+
     var body: some View {
-        Image(layer.rawValue)
+        Image(assetName)
             .resizable()
             .interpolation(.high)
             .antialiased(true)
@@ -23,53 +35,68 @@ struct TVLayerImage: View {
 
 /// A pattern printed onto a layer's own shape (multiply blend keeps outlines).
 struct TVPatternOverlay: View {
-    var layer: TVCanvasSpec.Layer
+    var assetName: String
     var pattern: TVPatternID
     var canvasScale: CGFloat
 
     var body: some View {
         let size = CGSize(width: TVCanvasSpec.canvasSize.width * canvasScale, height: TVCanvasSpec.canvasSize.height * canvasScale)
+        // One tile covers 240 canvas units, whatever size the TV is drawn at.
+        let t = max(240 * canvasScale / 256, 0.01)
         PatternFill(pattern: pattern)
-            .frame(width: size.width, height: size.height)
-            .mask(Image(layer.rawValue).resizable().frame(width: size.width, height: size.height))
+            .frame(width: size.width / t, height: size.height / t)
+            .scaleEffect(t, anchor: .topLeading)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipped()
+            .mask(Image(assetName).resizable().frame(width: size.width, height: size.height))
             .blendMode(.multiply)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
-/// Everything behind the screen content: antenna, cabinet, drawers, shell, bezel, glass.
+/// Everything behind the screen content: antenna, cabinet, drawers, legs,
+/// the shell in the chosen shape, bezel and glass.
 struct TVBodyBackView: View {
     var appearance: TVAppearance
     var canvasScale: CGFloat
     var openDrawer: DrawerID? = nil
     var unreadNotes: Bool = false
     var unopenedGifts: Bool = false
-    var animateIndicators: Bool = false
+    var includesCabinet: Bool = true
 
     var body: some View {
         let k = canvasScale
         ZStack(alignment: .topLeading) {
-            TVLayerImage(layer: .antenna, canvasScale: k)
-            TVLayerImage(layer: .cabinet, canvasScale: k, tint: appearance.cabinetColor)
-            if unreadNotes {
-                DrawerPeek(drawer: .topLeft, assetName: "envelope_closed", canvasScale: k, animate: animateIndicators)
+            if appearance.showsAntenna {
+                TVLayerImage(layer: .antenna, canvasScale: k)
             }
-            if unopenedGifts {
-                DrawerPeek(drawer: .topRight, assetName: "gift_box", canvasScale: k, animate: animateIndicators)
+            if includesCabinet {
+                TVLayerImage(layer: .cabinet, canvasScale: k, tint: appearance.cabinetColor)
+                ForEach(DrawerID.visualOrder) { drawer in
+                    DrawerView(drawer: drawer, progress: openDrawer == drawer ? 1 : 0, canvasScale: k,
+                               tint: appearance.cabinetColor, contents: contents(of: drawer))
+                        .zIndex(openDrawer == drawer ? 1 : 0)
+                }
             }
-            ForEach(DrawerID.allCases) { drawer in
-                DrawerView(drawer: drawer, progress: openDrawer == drawer ? 1 : 0, canvasScale: k, tint: appearance.cabinetColor)
-                    .zIndex(openDrawer == drawer ? 1 : 0)
-            }
-            TVLayerImage(layer: .shell, canvasScale: k, tint: appearance.bodyColor)
+            TVLayerImage(layer: .legs, canvasScale: k, tint: appearance.bodyColor)
+            TVLayerImage(assetName: appearance.shape.shellAssetName, canvasScale: k, tint: appearance.bodyColor)
             if let pattern = appearance.bodyPattern {
-                TVPatternOverlay(layer: .shell, pattern: pattern, canvasScale: k)
+                TVPatternOverlay(assetName: appearance.shape.shellAssetName, pattern: pattern, canvasScale: k)
             }
-            TVLayerImage(layer: .bezel, canvasScale: k, tint: appearance.bodyColor)
+            TVLayerImage(layer: .bezel, canvasScale: k)
             TVLayerImage(layer: .screen, canvasScale: k)
         }
         .frame(width: TVCanvasSpec.canvasSize.width * k, height: TVCanvasSpec.canvasSize.height * k, alignment: .topLeading)
+    }
+
+    /// What you see inside a drawer once it is open. Closed drawers never hint.
+    private func contents(of drawer: DrawerID) -> [String] {
+        switch drawer {
+        case .center: return unreadNotes ? ["envelope_closed"] : []
+        case .left: return unopenedGifts ? ["gift_box"] : []
+        case .right: return ["sticker_star", "sticker_heart"]
+        }
     }
 }
 
@@ -78,49 +105,15 @@ struct TVBodyFrontView: View {
     var appearance: TVAppearance
     var canvasScale: CGFloat
     var isPowerOn: Bool
-    var knobDegrees: Double
+    var knobDegrees: Double = 0
 
     var body: some View {
         let k = canvasScale
         ZStack(alignment: .topLeading) {
             TVLayerImage(layer: .controls, canvasScale: k, tint: appearance.bodyColor)
-            KnobReplica(canvasScale: k, angle: .degrees(knobDegrees))
-                .colorMultiply(appearance.bodyColor.color)
-                .position(x: TVCanvasSpec.knobCenter.x * k, y: TVCanvasSpec.knobCenter.y * k)
-                .allowsHitTesting(false)
-            PowerButtonReplica(canvasScale: k, isOn: isPowerOn)
-                .colorMultiply(appearance.bodyColor.color)
-                .position(x: TVCanvasSpec.powerCenter.x * k, y: TVCanvasSpec.powerCenter.y * k)
-                .allowsHitTesting(false)
         }
         .frame(width: TVCanvasSpec.canvasSize.width * k, height: TVCanvasSpec.canvasSize.height * k, alignment: .topLeading)
         .accessibilityHidden(true)
-    }
-}
-
-/// A letter or gift peeking out of a closed drawer.
-private struct DrawerPeek: View {
-    var drawer: DrawerID
-    var assetName: String
-    var canvasScale: CGFloat
-    var animate: Bool
-    @State private var up = false
-
-    var body: some View {
-        let k = canvasScale
-        let r = drawer.closedRect
-        Image(assetName)
-            .resizable()
-            .interpolation(.high)
-            .frame(width: 74 * k, height: 74 * k)
-            .rotationEffect(.degrees(drawer == .topLeft ? -8 : 7))
-            .position(x: (drawer == .topLeft ? r.minX + 70 : r.maxX - 70) * k, y: (r.minY + 6 - (up ? 6 : 0)) * k)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onAppear {
-                guard animate else { return }
-                withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { up = true }
-            }
     }
 }
 
@@ -224,7 +217,7 @@ struct CroppedVideo: View {
     var item: MediaItem
 
     var body: some View {
-        let screen = TVCanvasSpec.screenBounds.size
+        let screen = TVCanvasSpec.screenDesignSize
         let crop = item.crop
         let dw = screen.width / CGFloat(max(crop.width, 0.0001))
         let dh = screen.height / CGFloat(max(crop.height, 0.0001))
@@ -298,13 +291,15 @@ struct TVSnapshotView: View {
     var part: Part
     var appearance: TVAppearance
     var isPowerOn: Bool
+    /// The small widget shows the TV alone.
+    var includesCabinet: Bool = true
 
     var body: some View {
         switch part {
         case .body:
             ZStack(alignment: .topLeading) {
-                TVBodyBackView(appearance: appearance, canvasScale: 1)
-                TVBodyFrontView(appearance: appearance, canvasScale: 1, isPowerOn: isPowerOn, knobDegrees: 0)
+                TVBodyBackView(appearance: appearance, canvasScale: 1, includesCabinet: includesCabinet)
+                TVBodyFrontView(appearance: appearance, canvasScale: 1, isPowerOn: isPowerOn)
             }
             .frame(width: TVCanvasSpec.canvasSize.width, height: TVCanvasSpec.canvasSize.height, alignment: .topLeading)
         case .decorations:

@@ -38,15 +38,20 @@ struct RootView: View {
                 .interactiveDismissDisabled()
         case .drawer(let drawer):
             switch drawer {
-            case .topLeft: LettersDrawerView()
-            case .topRight: GiftsDrawerView()
-            case .bottomLeft: NavigationStack { StickerCollectionView() }
-            case .bottomRight: NavigationStack { BackgroundEditorView() }
+            case .center: LettersDrawerView()
+            case .left: GiftsDrawerView()
+            case .right: NavigationStack { StickerCollectionView() }
             }
         case .invitation(let code):
             InvitationView(code: code)
         case .studio:
-            NavigationStack { StudioView() }
+            NavigationStack { StudioView(focus: .shape) }
+        case .finish:
+            NavigationStack { StudioView(focus: .finish) }
+        case .stickers:
+            NavigationStack { StickerCollectionView() }
+        case .decor:
+            NavigationStack { DecorView() }
         case .channels:
             FriendsView()
         case .compose(let recipient):
@@ -69,40 +74,110 @@ struct HomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar(onSetup: { router.present(.widgetSetup) }, onSettings: { router.present(.settings) })
-            VStack(alignment: .leading, spacing: 2) {
-                Text("something stupid")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                    .accessibilityAddTraits(.isHeader)
-                Text("Your little corner of the world.")
-                    .font(.system(.subheadline, design: .rounded))
-                    .foregroundStyle(Theme.softInk)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
+                .overlay {
+                    Text("Something Stupid ♡")
+                        .font(.system(size: 25, weight: .heavy, design: .rounded).italic())
+                        .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 52)
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("home.title")
+                }
 
             TVStageView(model: television, appearance: app.customization.appearance, reduceMotion: reduceMotion,
                         unreadNotes: !app.social.unreadNotes.isEmpty, unopenedGifts: !app.social.unopenedGifts.isEmpty,
                         screen: AnyView(LiveScreenView(reduceMotion: reduceMotion).environment(app)))
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 4)
+                .padding(.top, -18)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Text(hint)
+                .font(.system(.subheadline, design: .rounded).italic().weight(.medium))
+                .foregroundStyle(Theme.ink)
+                .padding(.bottom, 4)
+                .accessibilityIdentifier("home.hint")
 
             ChannelBar()
                 .padding(.horizontal, 16)
 
-            HStack(spacing: 8) {
-                KitPill(title: "My TV", isSelected: true) { router.present(.studio) }
-                    .accessibilityIdentifier("home.myTV")
-                KitPill(title: "Friends", isSelected: false) { router.present(.channels) }
-                    .accessibilityIdentifier("home.friends")
-                KitPill(title: "Settings", isSelected: false) { router.present(.settings) }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                HomeCard(title: "TV Shape", id: "home.shape", action: { router.present(.studio) }) {
+                    HStack(spacing: -6) {
+                        ForEach([TVShapeID.classic, .cat, .bubble]) { Image($0.previewAssetName).resizable().scaledToFit() }
+                    }
+                }
+                HomeCard(title: "Color & Finish", id: "home.finish", action: { router.present(.finish) }) {
+                    HStack(spacing: 6) {
+                        ForEach([TVColor.white, TVColor(hex: 0xDDDDDD), TVColor(hex: 0x555555)], id: \.self) { c in
+                            Circle().fill(c.color).overlay(Circle().stroke(Theme.ink, lineWidth: 2)).frame(width: 26, height: 26)
+                        }
+                        Image("pattern_checker").resizable().scaledToFill().frame(width: 26, height: 26)
+                            .clipShape(RoundedRectangle(cornerRadius: 5)).overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.ink, lineWidth: 2))
+                    }
+                }
+                HomeCard(title: "Stickers", id: "home.stickers", action: { router.present(.stickers) }) {
+                    HStack(spacing: 4) {
+                        ForEach(["sticker_star", "sticker_bow", "sticker_cherries"], id: \.self) { Image($0).resizable().scaledToFit() }
+                    }
+                }
+                HomeCard(title: "Decor & Room", id: "home.decor", action: { router.present(.decor) }) {
+                    HStack(spacing: 2) {
+                        ForEach(["accessory_lava_lamp", "accessory_books", "accessory_plant"], id: \.self) { Image($0).resizable().scaledToFit() }
+                    }
+                }
             }
+            .padding(.horizontal, 16)
             .padding(.top, 6)
 
-            Text(app.social.isDemoBackend ? "Tap a drawer to open it · Demo friends" : "Tap a drawer to open it.")
-                .font(.system(.footnote, design: .rounded))
-                .foregroundStyle(Theme.softInk)
-                .padding(.vertical, 8)
+            HStack(spacing: 6) {
+                bottomLink("My TV", id: "home.myTV") { router.present(.studio) }
+                Text("•").foregroundStyle(Theme.softInk)
+                bottomLink("Friends", id: "home.friends") { router.present(.channels) }
+                Text("•").foregroundStyle(Theme.softInk)
+                bottomLink("Settings", id: "home.settings") { router.present(.settings) }
+            }
+            .padding(.top, 2)
         }
+    }
+
+    private var hint: String {
+        if !app.social.unreadNotes.isEmpty { return "a letter is waiting · open your drawer ♡" }
+        if !app.social.unopenedGifts.isEmpty { return "a gift is waiting · open your drawer ♡" }
+        return app.social.isDemoBackend ? "open your drawer ♡ · demo friends" : "open your drawer ♡"
+    }
+
+    private func bottomLink(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(.body, design: .rounded)).foregroundStyle(Theme.ink).frame(minHeight: 44)
+        }
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// One of the four big outlined cards under the TV.
+private struct HomeCard<Art: View>: View {
+    var title: String
+    var id: String
+    var action: () -> Void
+    @ViewBuilder var art: () -> Art
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                art().frame(height: 38)
+                HStack(spacing: 4) {
+                    Text(title).font(.system(.subheadline, design: .rounded).italic().weight(.bold))
+                    Image(systemName: "arrow.right").font(.caption.weight(.bold))
+                }
+                .foregroundStyle(Theme.ink)
+            }
+            .frame(maxWidth: .infinity, minHeight: 78)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.ink, lineWidth: 2))
+            .contentShape(RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(id)
     }
 }
 
@@ -187,11 +262,8 @@ private struct TopBar: View {
     var body: some View {
         HStack {
             Button(action: onSetup) {
-                HStack(spacing: 6) {
-                    KitIcon(name: "widget", size: 20)
-                    Text("Widget").font(.system(.subheadline, design: .rounded).weight(.semibold))
-                }
-                .frame(minHeight: 44)
+                KitIcon(name: "widget", size: 22)
+                    .frame(width: 44, height: 44)
             }
             .accessibilityLabel("Widget setup")
             .accessibilityIdentifier("button.widgetSetup")

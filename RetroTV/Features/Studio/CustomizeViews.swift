@@ -15,75 +15,140 @@ struct TVPreview: View {
     }
 }
 
-// MARK: - Studio ("Decorate your TV")
+// MARK: - Studio ("Customize your TV")
 
 struct StudioView: View {
-    enum Tab: String, CaseIterable { case body = "Body", cabinet = "Drawers", screen = "Screen", patterns = "Patterns" }
+    enum Section: String { case shape, finish, stickers }
+    enum Part: String, CaseIterable { case body = "TV", cabinet = "Drawers", screen = "Screen" }
     @Environment(AppModel.self) private var app
-    @Environment(AppRouter.self) private var router
-    @State private var tab: Tab = .body
-    @State private var customColor: Color = .white
+    @Environment(\.dismiss) private var dismiss
+    var focus: Section = .shape
+    @State private var part: Part = .body
+    @State private var browsingStickers = false
 
     var body: some View {
-        Group {
+        ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    KitHeader(title: "Decorate your TV", subtitle: "Make it feel like yours.")
-                    TVPreview().frame(height: 300)
-                    KitPillPicker(options: Tab.allCases, selection: $tab) { $0.rawValue }
-                    switch tab {
-                    case .body: swatches(TVAppearance.bodyPresets, selected: app.customization.appearance.bodyColor) { app.customization.appearance.bodyColor = $0 }
-                    case .cabinet: swatches(TVAppearance.bodyPresets, selected: app.customization.appearance.cabinetColor) { app.customization.appearance.cabinetColor = $0 }
-                    case .screen: swatches(TVAppearance.screenPresets, selected: app.customization.appearance.screenColor) { app.customization.appearance.screenColor = $0 }
-                    case .patterns: patterns
-                    }
-                    if tab != .patterns {
-                        ColorPicker("Custom colour", selection: Binding(get: { currentColor.color }, set: { setColor(TVColor($0)) }), supportsOpacity: false)
+                VStack(alignment: .leading, spacing: 22) {
+                    Text("Customize your TV")
+                        .font(.system(size: 30, weight: .heavy, design: .rounded).italic())
+                        .frame(maxWidth: .infinity)
+                        .accessibilityAddTraits(.isHeader)
+                    TVPreview().frame(height: 330)
+
+                    sectionTitle("TV shape").id(Section.shape)
+                    shapes
+
+                    sectionTitle("Color & finish").id(Section.finish)
+                    KitPillPicker(options: Part.allCases, selection: $part) { $0.rawValue }
+                    swatches(part == .screen ? TVAppearance.screenPresets : TVAppearance.bodyPresets, selected: currentColor, set: setColor)
+                    ColorPicker("Any colour", selection: Binding(get: { currentColor.color }, set: { setColor(TVColor($0)) }), supportsOpacity: false)
+                        .font(.system(.body, design: .rounded))
+                    if part == .body {
+                        Text("Finish").font(.system(.subheadline, design: .rounded).weight(.semibold)).foregroundStyle(Theme.softInk)
+                        patterns
+                        Toggle("Antenna", isOn: Binding(get: { app.customization.appearance.showsAntenna },
+                                                        set: { app.customization.appearance.showsAntenna = $0 }))
                             .font(.system(.body, design: .rounded))
+                            .accessibilityIdentifier("studio.antenna")
                     }
-                    NavigationLink {
-                        StickerCollectionView()
-                    } label: {
-                        KitRow(title: "Stickers", subtitle: "\(app.customization.appearance.decorations.count) on your TV")
-                    }
-                    Button("Reset to default") {
+
+                    sectionTitle("Stickers").id(Section.stickers)
+                    stickerRow
+
+                    Button("Reset look") {
                         var fresh = TVAppearance.default
                         fresh.decorations = app.customization.appearance.decorations
                         app.customization.appearance = fresh
                     }
                     .buttonStyle(.kitSecondary)
-                    KitNotice(text: "Basic colours and patterns are free. Premium decorations aren't for sale in this test version.")
+                    Button("Save") { dismiss() }
+                        .buttonStyle(.kitPrimary)
+                        .accessibilityIdentifier("studio.save")
+                    KitNotice(text: "Shapes, colours and finishes are free. Nothing is for sale in this test version.")
                 }
                 .padding(20)
             }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetCloseButton() } }
+            .onAppear {
+                if focus != .shape { DispatchQueue.main.async { proxy.scrollTo(focus, anchor: .top) } }
+            }
         }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetCloseButton() } }
+        .navigationDestination(isPresented: $browsingStickers) { StickerCollectionView() }
         .kitSheet()
     }
 
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.system(.title3, design: .rounded).weight(.bold))
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var shapes: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(TVShapeID.allCases) { shape in
+                    let selected = app.customization.appearance.shape == shape
+                    Button { app.customization.appearance.shape = shape } label: {
+                        VStack(spacing: 4) {
+                            Image(shape.previewAssetName).resizable().interpolation(.high).scaledToFit()
+                                .frame(width: 84, height: 84)
+                            Text(shape.displayName).font(.system(.caption, design: .rounded).weight(selected ? .bold : .regular))
+                        }
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.ink, lineWidth: selected ? 3 : 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(shape.displayName) shape")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("studio.shape.\(shape.rawValue)")
+                }
+            }
+            .padding(2)
+        }
+    }
+
+    private var stickerRow: some View {
+        Button { browsingStickers = true } label: {
+            HStack(spacing: 10) {
+                ForEach(StickerDefinition.catalog.filter { !$0.isPremium }.prefix(5)) { def in
+                    Image(def.assetName).resizable().interpolation(.high).scaledToFit().frame(width: 52, height: 52)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Theme.softInk)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.ink, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Stickers, \(app.customization.appearance.decorations.count) on your TV")
+    }
+
     private var currentColor: TVColor {
-        switch tab {
-        case .body, .patterns: return app.customization.appearance.bodyColor
+        switch part {
+        case .body: return app.customization.appearance.bodyColor
         case .cabinet: return app.customization.appearance.cabinetColor
         case .screen: return app.customization.appearance.screenColor
         }
     }
 
     private func setColor(_ color: TVColor) {
-        switch tab {
-        case .body, .patterns: app.customization.appearance.bodyColor = color
+        switch part {
+        case .body: app.customization.appearance.bodyColor = color
         case .cabinet: app.customization.appearance.cabinetColor = color
         case .screen: app.customization.appearance.screenColor = color
         }
     }
 
     private func swatches(_ colors: [TVColor], selected: TVColor, set: @escaping (TVColor) -> Void) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 48), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 12)], spacing: 12) {
             ForEach(colors, id: \.self) { color in
                 Button { set(color) } label: {
                     Circle().fill(color.color)
-                        .frame(width: 44, height: 44)
-                        .overlay(Circle().stroke(Theme.ink, lineWidth: color == selected ? 3 : 1))
+                        .frame(width: 46, height: 46)
+                        .overlay(Circle().stroke(Theme.ink, lineWidth: color == selected ? 4 : 2))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Colour")
@@ -94,7 +159,7 @@ struct StudioView: View {
 
     private var patterns: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 12)], spacing: 12) {
-            patternButton(nil, name: "None")
+            patternButton(nil, name: "Plain")
             ForEach(TVPatternID.bodyPatterns) { pattern in patternButton(pattern, name: pattern.displayName) }
         }
     }
@@ -114,6 +179,61 @@ struct StudioView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+// MARK: - Decor & Room
+
+struct DecorView: View {
+    @Environment(AppModel.self) private var app
+    @State private var arranging: TVDecoration?
+
+    private let columns = [GridItem(.adaptive(minimum: 96), spacing: 14)]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                KitHeader(title: "Decor & room", subtitle: "Put things around your TV. Tap again to take them away.")
+                TVPreview().frame(height: 300)
+                LazyVGrid(columns: columns, spacing: 14) {
+                    ForEach(AccessoryDefinition.catalog) { item in
+                        let placed = app.customization.hasAccessory(item)
+                        Button {
+                            if placed { app.customization.removeAccessory(item) } else { app.customization.addAccessory(item) }
+                        } label: {
+                            VStack(spacing: 6) {
+                                Image(item.assetName).resizable().interpolation(.high).scaledToFit().frame(width: 70, height: 70)
+                                Text(item.name).font(.system(.caption, design: .rounded)).foregroundStyle(Theme.softInk)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 110)
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.ink, lineWidth: placed ? 3 : 1))
+                            .overlay(alignment: .topTrailing) {
+                                if placed { Image(systemName: "checkmark.circle.fill").padding(6) }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(item.name)
+                        .accessibilityValue(placed ? "In your room" : "Not placed")
+                        .accessibilityIdentifier("decor.\(item.id)")
+                    }
+                }
+                if let last = app.customization.appearance.decorations.last(where: { $0.kind == .accessory }) {
+                    Button("Move things around") { arranging = last }
+                        .buttonStyle(.kitSecondary)
+                }
+                NavigationLink {
+                    BackgroundEditorView()
+                } label: {
+                    KitRow(title: "Screen background", subtitle: "Photos, a video or a pattern behind your music")
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(20)
+        }
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetCloseButton() } }
+        .navigationDestination(item: $arranging) { item in PlaceStickerView(selectedID: item.id) }
+        .kitSheet()
     }
 }
 

@@ -85,7 +85,16 @@ insert into public.sticker_catalog (id, name, asset_name, is_premium) values
   ('record', 'Record', 'sticker_record', false),
   ('bow', 'Bow', 'sticker_bow', false),
   ('lightning', 'Lightning', 'sticker_lightning', false),
-  ('smile', 'Smile', 'sticker_smile', false)
+  ('smile', 'Smile', 'sticker_smile', false),
+  ('fish', 'Fish', 'sticker_fish', false),
+  ('cherries', 'Cherries', 'sticker_cherries', false),
+  ('butterfly', 'Butterfly', 'sticker_butterfly', false),
+  ('cassette', 'Cassette', 'sticker_cassette', false),
+  ('sun', 'Sun', 'sticker_sun', false),
+  ('wave', 'Wave', 'sticker_wave', false),
+  ('burst', 'Burst', 'sticker_burst', false),
+  ('cat_star', 'Kitty star', 'sticker_cat_star', false),
+  ('star_boots', 'Star in boots', 'sticker_star_boots', false)
 on conflict (id) do nothing;
 
 create table if not exists public.gifts (

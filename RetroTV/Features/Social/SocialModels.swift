@@ -117,6 +117,15 @@ struct StickerDefinition: Codable, Hashable, Identifiable {
         .init(id: "bow", name: "Bow", assetName: "sticker_bow", isPremium: false),
         .init(id: "lightning", name: "Lightning", assetName: "sticker_lightning", isPremium: false),
         .init(id: "smile", name: "Smile", assetName: "sticker_smile", isPremium: false),
+        .init(id: "fish", name: "Fish", assetName: "sticker_fish", isPremium: false),
+        .init(id: "cherries", name: "Cherries", assetName: "sticker_cherries", isPremium: false),
+        .init(id: "butterfly", name: "Butterfly", assetName: "sticker_butterfly", isPremium: false),
+        .init(id: "cassette", name: "Cassette", assetName: "sticker_cassette", isPremium: false),
+        .init(id: "sun", name: "Sun", assetName: "sticker_sun", isPremium: false),
+        .init(id: "wave", name: "Wave", assetName: "sticker_wave", isPremium: false),
+        .init(id: "burst", name: "Burst", assetName: "sticker_burst", isPremium: false),
+        .init(id: "cat_star", name: "Kitty star", assetName: "sticker_cat_star", isPremium: false),
+        .init(id: "star_boots", name: "Star in boots", assetName: "sticker_star_boots", isPremium: false),
     ]
 
     static func find(_ id: String) -> StickerDefinition? { catalog.first { $0.id == id } }

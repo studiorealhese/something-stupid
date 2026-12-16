@@ -21,12 +21,17 @@ final class AppModel {
     var hasOnboarded: Bool {
         didSet { defaults.set(hasOnboarded, forKey: "app.hasOnboarded") }
     }
+    /// Friend whose music my Spotify follows ("Listen along"), if any.
+    private(set) var listeningAlongWith: String?
+    private(set) var listenAlongMessage: String?
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let widgetSync: WidgetSync
     @ObservationIgnored private let artwork: ArtworkCache
     @ObservationIgnored private var contentTrackID: String?
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var listenAlongTask: Task<Void, Never>?
+    @ObservationIgnored private var lastListenAlongPlay: Date = .distantPast
 
     static let refreshTaskID = "com.studiorealhese.retrotv.refresh"
 
@@ -115,6 +120,7 @@ final class AppModel {
             social.startPolling()
             Task { await social.refreshAll() }
         } else {
+            if listeningAlongWith != nil { stopListeningAlong() }
             music.stopPolling()
             social.stopPolling()
             syncWidget(renderSnapshots: false)
@@ -148,6 +154,58 @@ final class AppModel {
             return
         }
         router.handle(url)
+    }
+
+    // MARK: Listen along
+
+    /// Follows a friend: whenever their song or position drifts from mine,
+    /// my Spotify jumps to it. Runs while the app is open. Needs Premium and
+    /// an active Spotify device; it is not an official Jam.
+    func startListeningAlong(with friendID: String) async {
+        listenAlongMessage = nil
+        guard music.isSpotifyConnected else { listenAlongMessage = "Connect Spotify first."; return }
+        guard music.canControlPlayback else { listenAlongMessage = SpotifyError.missingPlaybackScope.errorDescription; return }
+        listeningAlongWith = friendID
+        social.fastPolling = true
+        customization.channelID = friendID
+        await social.refreshAll()
+        await followStep(force: true)
+        guard listeningAlongWith == friendID else { return }
+        listenAlongTask?.cancel()
+        listenAlongTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 4 * 1_000_000_000)
+                await self?.followStep(force: false)
+            }
+        }
+    }
+
+    func stopListeningAlong(message: String? = nil) {
+        listenAlongTask?.cancel()
+        listenAlongTask = nil
+        listeningAlongWith = nil
+        social.fastPolling = false
+        listenAlongMessage = message
+    }
+
+    private func followStep(force: Bool) async {
+        guard let id = listeningAlongWith else { return }
+        let now = Date.now
+        guard let theirs = social.friendListening[id], let track = theirs.track,
+              !theirs.isStale(at: now, maxAge: ScreenStateBuilder.staleAfter) else {
+            if force { stopListeningAlong(message: "They aren't playing anything right now.") }
+            return
+        }
+        guard theirs.isPlaying else { return }
+        if ScreenStateBuilder.togetherness(mine: music.snapshot, theirs: theirs, at: now) == .inSync { return }
+        guard force || now.timeIntervalSince(lastListenAlongPlay) > 10 else { return }
+        lastListenAlongPlay = now
+        do {
+            try await music.play(track, at: theirs.progress(at: .now))
+            listenAlongMessage = nil
+        } catch {
+            stopListeningAlong(message: (error as? LocalizedError)?.errorDescription ?? "Spotify didn't start the song.")
+        }
     }
 
     // MARK: Channels and screen
@@ -224,36 +282,37 @@ final class WidgetSync {
     private var reloadTask: Task<Void, Never>?
     private var revision = 0
     /// Render scale for the TV snapshots (canvas points → pixels).
-    static let snapshotScale: CGFloat = 1.4
+    static let snapshotScale: CGFloat = 1.0
 
     init(store: SharedWidgetStore) {
         self.store = store
     }
 
     func renderSnapshots(appearance: TVAppearance, isPowerOn: Bool) {
-        render(TVSnapshotView(part: .body, appearance: appearance, isPowerOn: isPowerOn), layer: .body)
-        if appearance.decorations.isEmpty {
-            for size in TVWidgetSize.allCases { store.removeSnapshot(layer: .decor, size: size) }
-        } else {
-            render(TVSnapshotView(part: .decorations, appearance: appearance, isPowerOn: isPowerOn), layer: .decor)
+        for size in TVWidgetSize.allCases {
+            render(TVSnapshotView(part: .body, appearance: appearance, isPowerOn: isPowerOn, includesCabinet: size == .large),
+                   layer: .body, size: size)
+            if appearance.decorations.isEmpty {
+                store.removeSnapshot(layer: .decor, size: size)
+            } else {
+                render(TVSnapshotView(part: .decorations, appearance: appearance, isPowerOn: isPowerOn), layer: .decor, size: size)
+            }
         }
         revision += 1
         lastWritten = nil
         scheduleReload()
     }
 
-    private func render(_ view: TVSnapshotView, layer: SharedWidgetStore.SnapshotLayer) {
+    private func render(_ view: TVSnapshotView, layer: SharedWidgetStore.SnapshotLayer, size: TVWidgetSize) {
         let renderer = ImageRenderer(content: view.frame(width: TVCanvasSpec.canvasSize.width, height: TVCanvasSpec.canvasSize.height))
         renderer.scale = Self.snapshotScale
         renderer.isOpaque = false
         guard let image = renderer.cgImage else { return }
-        for size in TVWidgetSize.allCases {
-            let r = TVCanvasSpec.widgetRegion(for: size)
-            let s = Self.snapshotScale
-            let crop = CGRect(x: r.minX * s, y: r.minY * s, width: r.width * s, height: r.height * s).integral
-            guard let part = image.cropping(to: crop), let png = SharedWidgetStore.pngData(part) else { continue }
-            try? store.saveSnapshot(png, layer: layer, size: size)
-        }
+        let r = TVCanvasSpec.widgetRegion(for: size)
+        let s = Self.snapshotScale
+        let crop = CGRect(x: r.minX * s, y: r.minY * s, width: r.width * s, height: r.height * s).integral
+        guard let part = image.cropping(to: crop), let png = SharedWidgetStore.pngData(part) else { return }
+        try? store.saveSnapshot(png, layer: layer, size: size)
     }
 
     func write(_ state: WidgetState) {

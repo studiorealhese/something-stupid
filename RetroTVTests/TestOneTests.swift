@@ -153,6 +153,28 @@ final class ScreenStateBuilderTests: XCTestCase {
         XCTAssertEqual(together.kind, .together)
     }
 
+    func testJamIsRecognisedWhenInSync() {
+        let now = Date.now
+        let mine = PlaybackSnapshot(track: track, isPlaying: true, progressMs: 30_000, capturedAt: now, source: .spotify)
+        let close = PlaybackSnapshot(track: track, isPlaying: true, progressMs: 33_000, capturedAt: now, source: .spotify)
+        let far = PlaybackSnapshot(track: track, isPlaying: true, progressMs: 80_000, capturedAt: now, source: .spotify)
+        XCTAssertEqual(ScreenStateBuilder.togetherness(mine: mine, theirs: close, at: now), .inSync)
+        XCTAssertEqual(ScreenStateBuilder.togetherness(mine: mine, theirs: far, at: now), .sameSong)
+        XCTAssertEqual(ScreenStateBuilder.togetherness(mine: nil, theirs: close, at: now), .apart)
+        var paused = close
+        paused.isPlaying = false
+        XCTAssertEqual(ScreenStateBuilder.togetherness(mine: mine, theirs: paused, at: now), .apart)
+
+        let friendChannel = builder(channel: "j", mine: mine, friends: ["j": close]).state(at: now)
+        XCTAssertEqual(friendChannel.kind, .together)
+        XCTAssertEqual(friendChannel.channelLabel, "Jam · in sync")
+        let myChannel = builder(mine: mine, friends: ["j": close]).state(at: now)
+        XCTAssertEqual(myChannel.kind, .together)
+        XCTAssertEqual(myChannel.channelLabel, "Jam · you + Jules")
+        XCTAssertEqual(builder(mine: mine, friends: ["j": close]).channels[1].status, "Jamming with you ♡")
+        XCTAssertEqual(builder(channel: "j", mine: mine, friends: ["j": far]).state(at: now).channelLabel, "Same song")
+    }
+
     func testStaleFriendStatusShowsOffline() {
         let old = PlaybackSnapshot(track: track, isPlaying: true, progressMs: 0, capturedAt: Date.now.addingTimeInterval(-3600), source: .spotify)
         let state = builder(channel: "j", friends: ["j": old]).state(at: .now)
@@ -383,8 +405,10 @@ final class SharedModelTests: XCTestCase {
     func testWidgetRegionsMatchArtworkAspect() {
         let small = TVCanvasSpec.widgetRegion(for: .small)
         let large = TVCanvasSpec.widgetRegion(for: .large)
-        XCTAssertEqual(small.width / small.height, 888.0 / 930.0, accuracy: 0.01)
-        XCTAssertEqual(large.width / large.height, 1050.0 / 1297.0, accuracy: 0.01)
+        XCTAssertEqual(small.width / small.height, 820.0 / 730.0, accuracy: 0.01)
+        XCTAssertEqual(large.width / large.height, 1024.0 / 1050.0, accuracy: 0.01)
+        XCTAssertEqual(small.width / small.height, TVWidgetSize.small.tvAssetAspect, accuracy: 1e-9)
+        XCTAssertEqual(large.width / large.height, TVWidgetSize.large.tvAssetAspect, accuracy: 1e-9)
     }
 
     func testCustomizationSurvivesWidgetModeSwitch() {
@@ -433,5 +457,71 @@ final class LRCLibProviderTests: XCTestCase {
         let demo = DemoCatalog.tracks[0]
         let found = try await LRCLibProvider().lyrics(for: demo)
         XCTAssertNil(found)
+    }
+}
+
+
+// MARK: - v2 artwork, accessories, Listen along
+
+final class ArtworkV2Tests: XCTestCase {
+    func testOldStickerPositionsMoveWithTheScreen() throws {
+        // A v1 sticker in the middle of the old screen lands in the middle of the new one.
+        let old = #"{"decorations":[{"id":"9F1D3C55-1B67-4C1B-9B7E-2D0F1A2B3C4D","kind":"sticker","assetName":"sticker_heart","center":[358,388.5],"size":[100,100],"rotationDegrees":0,"scale":1,"zIndex":0,"clipsToScreen":false}]}"#
+        let appearance = try JSONDecoder().decode(TVAppearance.self, from: Data(old.utf8))
+        let d = try XCTUnwrap(appearance.decorations.first)
+        XCTAssertEqual(d.center.x, TVCanvasSpec.screenBounds.midX, accuracy: 0.5)
+        XCTAssertEqual(d.center.y, TVCanvasSpec.screenBounds.midY, accuracy: 0.5)
+        XCTAssertEqual(d.size.width, 145, accuracy: 0.5)
+        XCTAssertEqual(appearance.shape, .classic)
+        XCTAssertEqual(appearance.canvasVersion, 2)
+        // Re-decoding a v2 document must not move it again.
+        let again = try JSONDecoder().decode(TVAppearance.self, from: JSONEncoder().encode(appearance))
+        XCTAssertEqual(again.decorations.first?.center, d.center)
+    }
+
+    func testEveryShapeHasDistinctAssets() {
+        XCTAssertEqual(Set(TVShapeID.allCases.map(\.shellAssetName)).count, 5)
+        XCTAssertEqual(TVShapeID.classic.shellAssetName, "shell_classic")
+    }
+
+    func testStickerCatalogIncludesV2Stickers() {
+        let ids = Set(StickerDefinition.catalog.map(\.id))
+        XCTAssertTrue(ids.isSuperset(of: ["fish", "cherries", "butterfly", "cat_star", "star_boots"]))
+        XCTAssertEqual(ids.count, StickerDefinition.catalog.count, "ids are unique")
+    }
+
+    @MainActor
+    func testAccessoriesToggleOnce() {
+        let model = CustomizationModel(store: .temporary())
+        let lamp = AccessoryDefinition.catalog[0]
+        model.addAccessory(lamp)
+        model.addAccessory(lamp)
+        XCTAssertEqual(model.appearance.decorations.filter { $0.kind == .accessory }.count, 1)
+        XCTAssertTrue(model.hasAccessory(lamp))
+        model.pruneDecorations(owned: [])
+        XCTAssertTrue(model.hasAccessory(lamp), "accessories aren't inventory and survive pruning")
+        model.removeAccessory(lamp)
+        XCTAssertFalse(model.hasAccessory(lamp))
+    }
+
+    func testPlayRequestBodyAndErrors() throws {
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: SpotifyAPI.playBody(trackID: "abc", positionMs: 4200)) as? [String: Any])
+        XCTAssertEqual(body["uris"] as? [String], ["spotify:track:abc"])
+        XCTAssertEqual(body["position_ms"] as? Int, 4200)
+        XCTAssertNoThrow(try SpotifyAPI.checkPlayResponse(status: 204, body: Data(), retryAfter: nil))
+        XCTAssertThrowsError(try SpotifyAPI.checkPlayResponse(status: 404, body: Data(), retryAfter: nil)) {
+            XCTAssertEqual($0 as? SpotifyError, .noActiveDevice)
+        }
+        let premium = Data(#"{"error":{"status":403,"message":"Player command failed: Premium required","reason":"PREMIUM_REQUIRED"}}"#.utf8)
+        XCTAssertThrowsError(try SpotifyAPI.checkPlayResponse(status: 403, body: premium, retryAfter: nil)) {
+            XCTAssertEqual($0 as? SpotifyError, .premiumRequired)
+        }
+        XCTAssertTrue(SpotifyConfig.scopes.contains(SpotifyConfig.playbackControlScope))
+    }
+
+    func testNoteLinksBecomeTappable() {
+        let text = linkified("Join my Jam ♡ https://spotify.link/AbC123 see you")
+        let links = text.runs.compactMap { $0.link }
+        XCTAssertEqual(links, [URL(string: "https://spotify.link/AbC123")!])
     }
 }

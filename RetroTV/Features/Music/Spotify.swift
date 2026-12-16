@@ -10,10 +10,14 @@ import Security
 /// • `GET /v1/me/player/currently-playing` (scope user-read-currently-playing)
 ///   is the only "now playing" source; there is no friend-activity, Jam or
 ///   lyrics endpoint in the public API.
+/// • `PUT /v1/me/player/play` (scope user-modify-playback-state, Premium
+///   only) starts a song at a position on the user's active device. "Listen
+///   along" uses it to follow a friend; it is not an official Jam.
 enum SpotifyConfig {
     static let callbackScheme = "retrotv-spotify"
     static let redirectURI = "retrotv-spotify://callback"
-    static let scopes = ["user-read-currently-playing", "user-read-playback-state"]
+    static let scopes = ["user-read-currently-playing", "user-read-playback-state", "user-modify-playback-state"]
+    static let playbackControlScope = "user-modify-playback-state"
     static let authorizeURL = URL(string: "https://accounts.spotify.com/authorize")!
     static let tokenURL = URL(string: "https://accounts.spotify.com/api/token")!
     static let apiBase = URL(string: "https://api.spotify.com/v1/")!
@@ -74,6 +78,12 @@ enum SpotifyError: Error, LocalizedError, Equatable {
     case rateLimited(retryAfter: TimeInterval)
     case server(Int)
     case invalidResponse
+    /// Playback control needs Spotify Premium.
+    case premiumRequired
+    /// Nothing is open in Spotify on any device.
+    case noActiveDevice
+    /// Connected before playback control was requested: connect again.
+    case missingPlaybackScope
 
     var errorDescription: String? {
         switch self {
@@ -87,6 +97,9 @@ enum SpotifyError: Error, LocalizedError, Equatable {
         case .rateLimited: return "Spotify asked us to slow down. Trying again shortly."
         case .server(let code): return "Spotify is unavailable right now (\(code))."
         case .invalidResponse: return "Spotify sent something we didn't understand."
+        case .premiumRequired: return "Listening along needs Spotify Premium."
+        case .noActiveDevice: return "Open Spotify and play anything for a second, then try again: Spotify needs an active device."
+        case .missingPlaybackScope: return "Reconnect Spotify once to allow listening along."
         }
     }
 }
@@ -235,6 +248,40 @@ struct SpotifyAPI {
         }
         return PlaybackSnapshot(track: track, isPlaying: raw.is_playing && track != nil,
                                 progressMs: raw.progress_ms ?? 0, capturedAt: now, source: .spotify)
+    }
+
+    /// Starts `trackID` at `positionMs` on the user's active Spotify device.
+    func play(trackID: String, positionMs: Int, accessToken: String) async throws {
+        guard let url = URL(string: "me/player/play", relativeTo: SpotifyConfig.apiBase) else { throw SpotifyError.invalidResponse }
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.playBody(trackID: trackID, positionMs: positionMs)
+        request.timeoutInterval = 15
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw SpotifyError.invalidResponse }
+        try Self.checkPlayResponse(status: http.statusCode, body: data, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+    }
+
+    static func playBody(trackID: String, positionMs: Int) -> Data {
+        let body: [String: Any] = ["uris": ["spotify:track:\(trackID)"], "position_ms": max(positionMs, 0)]
+        return (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])) ?? Data()
+    }
+
+    static func checkPlayResponse(status: Int, body: Data, retryAfter: String?) throws {
+        switch status {
+        case 200, 202, 204: return
+        case 401: throw SpotifyError.notAuthorized
+        case 404: throw SpotifyError.noActiveDevice
+        case 403:
+            let text = String(data: body, encoding: .utf8) ?? ""
+            if text.contains("PREMIUM_REQUIRED") { throw SpotifyError.premiumRequired }
+            if text.lowercased().contains("scope") { throw SpotifyError.missingPlaybackScope }
+            throw SpotifyError.userNotAllowlisted
+        case 429: throw SpotifyError.rateLimited(retryAfter: max(Double(retryAfter ?? "") ?? 30, 5))
+        default: throw SpotifyError.server(status)
+        }
     }
 
     private func get(_ path: String, accessToken: String) async throws -> Data? {

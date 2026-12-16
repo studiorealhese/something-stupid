@@ -55,7 +55,7 @@ struct WidgetFaceView: View {
                     }
                     if artwork.unreadNotes > 0 || artwork.unopenedGifts > 0 {
                         MailBadge(gift: artwork.unreadNotes == 0)
-                            .frame(width: 70 * scale(frame), height: 50 * scale(frame))
+                            .frame(width: 105 * scale(frame), height: 75 * scale(frame))
                             .position(Self.point(Self.badgeAnchor(for: size), in: frame, size: size))
                     }
                 }
@@ -137,19 +137,17 @@ struct WidgetFaceView: View {
         return CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
     }
 
-    /// Converts a canvas point (800 × 900 space) into widget coordinates.
+    /// Converts a canvas point (1200 × 1200 space) into widget coordinates.
     static func point(_ canvasPoint: CGPoint, in frame: CGRect, size: TVWidgetSize) -> CGPoint {
         let region = TVCanvasSpec.widgetRegion(for: size)
         let k = frame.width / region.width
         return CGPoint(x: frame.minX + (canvasPoint.x - region.minX) * k, y: frame.minY + (canvasPoint.y - region.minY) * k)
     }
 
-    /// Mail badge position: on the top-left drawer (large) or the TV's top-right corner (small).
+    /// Mail badge position: tucked on the TV's top-right corner. The drawers
+    /// stay plain while closed.
     static func badgeAnchor(for size: TVWidgetSize) -> CGPoint {
-        switch size {
-        case .small: return CGPoint(x: 640, y: 175)
-        case .large: return CGPoint(x: 150, y: 700)
-        }
+        CGPoint(x: 925, y: 255)
     }
 }
 

@@ -67,10 +67,32 @@ workflows:
             CODE_SIGNING_ALLOWED=NO \
             clean test | xcpretty --report junit --output build/test-results/junit.xml
         test_report: build/test-results/*.xml
+      - name: Export review screenshots
+        script: |
+          mkdir -p build/raw-attachments build/screenshots
+          xcrun xcresulttool export attachments --path build/RetroTV.xcresult --output-path build/raw-attachments || true
+          python3 - <<'PY'
+          import json, os, shutil
+          raw, out = 'build/raw-attachments', 'build/screenshots'
+          try:
+              manifest = json.load(open(os.path.join(raw, 'manifest.json')))
+          except Exception as e:
+              print('no attachments', e); raise SystemExit(0)
+          for test in manifest:
+              for a in test.get('attachments', []):
+                  name = a.get('suggestedHumanReadableName') or a['exportedFileName']
+                  base = name.split('_0_')[0] if '_0_' in name else os.path.splitext(name)[0]
+                  ext = os.path.splitext(a['exportedFileName'])[1] or '.png'
+                  shutil.copy(os.path.join(raw, a['exportedFileName']), os.path.join(out, base + ext))
+          print(sorted(os.listdir(out)))
+          PY
+          cd build && zip -qr screenshots.zip screenshots || true
       - name: Zip test result bundle
         script: |
           cd build && zip -qry RetroTV-xcresult.zip RetroTV.xcresult || true
     artifacts:
+      - build/screenshots.zip
+      - build/screenshots/*.png
       - build/RetroTV-xcresult.zip
       - /tmp/xcodebuild_logs/*.log
 

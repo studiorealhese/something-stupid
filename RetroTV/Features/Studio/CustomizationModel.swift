@@ -78,11 +78,34 @@ final class CustomizationModel {
     func addSticker(_ item: InventoryItem) -> TVDecoration {
         let top = (appearance.decorations.map(\.zIndex).max() ?? 0) + 1
         let decoration = TVDecoration(kind: .sticker, assetName: item.definition?.assetName ?? "",
-                                      center: CGPoint(x: 400 + Double.random(in: -60...60), y: 180 + Double.random(in: -30...30)),
-                                      size: CGSize(width: 110, height: 110), rotationDegrees: Double.random(in: -12...12),
+                                      center: CGPoint(x: 600 + Double.random(in: -260...260), y: 260 + Double.random(in: -30...40)),
+                                      size: CGSize(width: 150, height: 150), rotationDegrees: Double.random(in: -12...12),
                                       scale: 1, zIndex: top, itemID: item.id, customImageFileName: item.customImageFileName)
         appearance.decorations.append(decoration)
         return decoration
+    }
+
+    /// Places a room accessory (lamp, plant…) at its usual spot. Accessories
+    /// are free and not part of the sticker inventory.
+    @discardableResult
+    func addAccessory(_ accessory: AccessoryDefinition) -> TVDecoration {
+        if let existing = appearance.decorations.first(where: { $0.kind == .accessory && $0.assetName == accessory.assetName }) {
+            return existing
+        }
+        let top = (appearance.decorations.map(\.zIndex).max() ?? 0) + 1
+        let decoration = TVDecoration(kind: .accessory, assetName: accessory.assetName, center: accessory.defaultCenter,
+                                      size: CGSize(width: accessory.defaultSize, height: accessory.defaultSize),
+                                      zIndex: top)
+        appearance.decorations.append(decoration)
+        return decoration
+    }
+
+    func hasAccessory(_ accessory: AccessoryDefinition) -> Bool {
+        appearance.decorations.contains { $0.kind == .accessory && $0.assetName == accessory.assetName }
+    }
+
+    func removeAccessory(_ accessory: AccessoryDefinition) {
+        appearance.decorations.removeAll { $0.kind == .accessory && $0.assetName == accessory.assetName }
     }
 
     func update(_ decoration: TVDecoration) {
@@ -122,4 +145,25 @@ final class CustomizationModel {
         for d in appearance.decorations { if let f = d.customImageFileName { names.insert(f) } }
         return names
     }
+}
+
+/// Room decor from `07_customization/accessories`. Free for everyone.
+struct AccessoryDefinition: Identifiable, Hashable {
+    var id: String
+    var name: String
+    /// Usual spot on the 1200 × 1200 canvas (on the cabinet or beside the TV).
+    var defaultCenter: CGPoint
+    var defaultSize: CGFloat
+
+    var assetName: String { "accessory_\(id)" }
+
+    static let catalog: [AccessoryDefinition] = [
+        .init(id: "lava_lamp", name: "Lava lamp", defaultCenter: CGPoint(x: 150, y: 735), defaultSize: 250),
+        .init(id: "plant", name: "Plant", defaultCenter: CGPoint(x: 1065, y: 740), defaultSize: 240),
+        .init(id: "sleeping_cat", name: "Sleepy cat", defaultCenter: CGPoint(x: 1010, y: 800), defaultSize: 210),
+        .init(id: "books", name: "Books", defaultCenter: CGPoint(x: 165, y: 810), defaultSize: 170),
+        .init(id: "polaroid", name: "Polaroid", defaultCenter: CGPoint(x: 1050, y: 200), defaultSize: 200),
+        .init(id: "star_figure", name: "Star friend", defaultCenter: CGPoint(x: 140, y: 230), defaultSize: 190),
+        .init(id: "ribbon", name: "Ribbon", defaultCenter: CGPoint(x: 600, y: 175), defaultSize: 170),
+    ]
 }

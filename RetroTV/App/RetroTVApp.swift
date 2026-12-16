@@ -32,6 +32,9 @@ final class AppRouter {
         case drawer(DrawerID)
         case invitation(String)
         case studio
+        case finish
+        case stickers
+        case decor
         case channels
         case compose(String?)
         case spotify
@@ -43,6 +46,9 @@ final class AppRouter {
             case .drawer(let d): return "drawer-\(d.rawValue)"
             case .invitation(let code): return "invitation-\(code)"
             case .studio: return "studio"
+            case .finish: return "finish"
+            case .stickers: return "stickers"
+            case .decor: return "decor"
             case .channels: return "channels"
             case .compose(let id): return "compose-\(id ?? "")"
             case .spotify: return "spotify"

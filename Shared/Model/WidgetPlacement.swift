@@ -34,15 +34,15 @@ enum TVWidgetSize: String, Codable, CaseIterable, Identifiable, Hashable {
     /// Pixel size of `tvAssetName` (width / height), used for layout math.
     var tvAssetAspect: CGFloat {
         switch self {
-        case .small: return 888.0 / 930.0
-        case .large: return 1050.0 / 1297.0
+        case .small: return 820.0 / 730.0
+        case .large: return 1024.0 / 1050.0
         }
     }
 
     /// Default height of the TV as a fraction of the widget height.
     var defaultTVScale: CGFloat {
         switch self {
-        case .small: return 0.90
+        case .small: return 0.82
         case .large: return 0.94
         }
     }
