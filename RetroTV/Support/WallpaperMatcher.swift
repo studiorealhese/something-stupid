@@ -26,8 +26,8 @@ struct WallpaperMatch: Equatable {
 /// icons, labels and widgets covering part of the screenshot don't disturb it.
 enum WallpaperMatcher {
     static let acceptableError = 0.35
-    /// Share of the best-matching pixels used for the score. Icons can cover the rest.
-    static let inlierShare = 0.4
+    /// Share of the best-matching pixels used for the score. Icons and widgets can cover the rest (up to 70 %).
+    static let inlierShare = 0.3
     /// Largest extra zoom on top of aspect-fill that is searched.
     static let maxExtraZoom = 1.36
     /// Home Screen blur strengths tried, as a fraction of the screen width (sigma).
@@ -158,7 +158,7 @@ enum WallpaperMatcher {
         }
 
         guard let score = finalScore, let shot = finalShot else { return nil }
-        let gain = shot.gain(wall: wall, rect: rect(for: best), screen: screen, threshold: score.error)
+        let gain = shot.gain(wall: wall, rect: rect(for: best))
         return WallpaperMatch(rect: rect(for: best), error: score.error, gain: gain, blur: bestBlur)
     }
 
@@ -235,42 +235,36 @@ struct RGBBuffer {
 }
 
 /// A downscaled screenshot, minus the status bar and the dock, ready for comparison.
+///
+/// Brightness is matched with the *most common* ratio between screenshot and
+/// wallpaper. Pixels that show wallpaper all share one ratio (the Home Screen
+/// dimming), while icons scatter, so the peak stays right even when icons and
+/// widgets cover most of the screen. Means or standard deviations would not:
+/// bright icons drag them away.
 struct ScreenSamples {
     let buffer: RGBBuffer
     let rows: Range<Int>
     /// Screen-pixel coordinates of each sample column / row centre.
     let xs: [Double]
     let ys: [Double]
-    let mean: Float
-    let std: Float
 
     init?(image: CGImage, width: Int, space: CGColorSpace) {
         let height = max(8, Int((Double(width) * Double(image.height) / Double(max(image.width, 1))).rounded()))
         guard let buffer = RGBBuffer(image: image, width: width, height: height, space: space) else { return nil }
-        // Skip the status bar (top) and the dock / search pill, which are blurred overlays (bottom).
-        let keptRows = Int(Double(height) * 0.09)..<Int(Double(height) * 0.80)
         let sx = Double(image.width) / Double(width), sy = Double(image.height) / Double(height)
-        var sum: Float = 0, sumSq: Float = 0, n: Float = 0
-        for y in keptRows {
-            for x in 0..<width {
-                let v = buffer.gray[y * width + x]
-                sum += v; sumSq += v * v; n += 1
-            }
-        }
-        let m = sum / max(n, 1)
         self.buffer = buffer
-        self.rows = keptRows
+        // Skip the status bar (top) and the dock / search pill, which are blurred overlays (bottom).
+        self.rows = Int(Double(height) * 0.09)..<Int(Double(height) * 0.80)
         self.xs = (0..<width).map { (Double($0) + 0.5) * sx }
         self.ys = (0..<height).map { (Double($0) + 0.5) * sy }
-        self.mean = m
-        self.std = max(0.02, (sumSq / max(n, 1) - m * m).squareRoot())
     }
 
     struct Score {
         var error: Double
+        var gain: Float
     }
 
-    /// Index of the wallpaper sample under each screenshot sample, or nil if outside.
+    /// Index of the wallpaper sample under a screenshot sample, or nil if outside.
     private func wallIndex(x: Int, y: Int, wall: RGBBuffer, rect: CGRect) -> Int? {
         let u = (xs[x] - rect.minX) / rect.width * Double(wall.width)
         let v = (ys[y] - rect.minY) / rect.height * Double(wall.height)
@@ -280,74 +274,78 @@ struct ScreenSamples {
         return iv * wall.width + iu
     }
 
+    /// Most common screenshot / wallpaper ratio (0.05 ... 2), from value pairs.
+    static func modalRatio(_ pairs: [(shot: Float, wall: Float)]) -> Float {
+        let bins = 160
+        var histogram = [Int](repeating: 0, count: bins)
+        for p in pairs where p.wall > 0.06 {
+            let r = p.shot / p.wall
+            guard r > 0.05, r < 2 else { continue }
+            histogram[min(bins - 1, Int(r / 2 * Float(bins)))] += 1
+        }
+        var bestBin = -1, bestCount = 0
+        for b in 0..<bins {
+            let count = histogram[b] + (b > 0 ? histogram[b - 1] : 0) + (b < bins - 1 ? histogram[b + 1] : 0)
+            if count > bestCount { bestCount = count; bestBin = b }
+        }
+        guard bestBin >= 0 else { return 1 }
+        return (Float(bestBin) + 0.5) / Float(bins) * 2
+    }
+
     func score(wall: RGBBuffer, rect: CGRect, screen: CGSize) -> Score {
         let w = buffer.width
-        var values = [Float]()
-        values.reserveCapacity(rows.count * w)
+        var pairs = [(shot: Float, wall: Float)]()
+        pairs.reserveCapacity(rows.count * w)
+        var outside = 0
         var sum: Float = 0, sumSq: Float = 0
         for y in rows {
             for x in 0..<w {
-                let v = wallIndex(x: x, y: y, wall: wall, rect: rect).map { wall.gray[$0] } ?? -1
-                values.append(v)
-                if v >= 0 { sum += v; sumSq += v * v }
+                guard let wi = wallIndex(x: x, y: y, wall: wall, rect: rect) else { outside += 1; continue }
+                let wv = wall.gray[wi]
+                pairs.append((buffer.gray[y * w + x], wv))
+                sum += wv; sumSq += wv * wv
             }
         }
-        let n = Float(values.count)
-        let wMean = sum / max(n, 1)
-        let wStd = max(0.02, (sumSq / max(n, 1) - wMean * wMean).squareRoot())
+        let total = pairs.count + outside
+        guard !pairs.isEmpty else { return Score(error: 4, gain: 1) }
+        let n = Float(pairs.count)
+        let wMean = sum / n
+        // Differences are measured relative to the wallpaper's own contrast.
+        let wStd = max(0.03, (sumSq / n - wMean * wMean).squareRoot())
+        let gain = Self.modalRatio(pairs)
 
-        // Histogram of normalised differences in [0, 4) → robust low percentile.
+        // Histogram of differences in [0, 4) → robust low percentile.
         let bins = 200
         var histogram = [Int](repeating: 0, count: bins)
-        var i = 0
-        for y in rows {
-            for x in 0..<w {
-                let wv = values[i]; i += 1
-                let d: Float
-                if wv < 0 {
-                    d = 4 // outside the wallpaper: worst score
-                } else {
-                    d = abs((buffer.gray[y * w + x] - mean) / std - (wv - wMean) / wStd)
-                }
-                histogram[min(bins - 1, Int(d / 4 * Float(bins)))] += 1
-            }
+        histogram[bins - 1] += outside // outside the wallpaper: worst score
+        for p in pairs {
+            let d = abs(p.shot - gain * p.wall) / wStd
+            histogram[min(bins - 1, Int(d / 4 * Float(bins)))] += 1
         }
-        let target = Int(Double(values.count) * WallpaperMatcher.inlierShare)
+        let target = max(1, Int(Double(total) * WallpaperMatcher.inlierShare))
         var seen = 0
         for (bin, count) in histogram.enumerated() {
             seen += count
-            if seen >= target { return Score(error: (Double(bin) + 0.5) / Double(bins) * 4) }
+            if seen >= target { return Score(error: (Double(bin) + 0.5) / Double(bins) * 4, gain: gain) }
         }
-        return Score(error: 4)
+        return Score(error: 4, gain: gain)
     }
 
-    /// Per-channel brightness ratio screenshot / wallpaper over well-matching pixels.
-    func gain(wall: RGBBuffer, rect: CGRect, screen: CGSize, threshold: Double) -> [Double] {
+    /// Per-channel brightness factor (screenshot / wallpaper), e.g. Dark Mode dimming.
+    func gain(wall: RGBBuffer, rect: CGRect) -> [Double] {
         let w = buffer.width
-        var sumWallGray: Float = 0, sumWallGraySq: Float = 0, n: Float = 0
-        var samples: [(shot: Int, wall: Int)] = []
+        var channels = [[(shot: Float, wall: Float)]](repeating: [], count: 3)
         for y in rows {
             for x in 0..<w {
                 guard let wi = wallIndex(x: x, y: y, wall: wall, rect: rect) else { continue }
-                samples.append((y * w + x, wi))
-                let v = wall.gray[wi]
-                sumWallGray += v; sumWallGraySq += v * v; n += 1
+                let si = y * w + x
+                for c in 0..<3 {
+                    channels[c].append((buffer.rgb[si * 3 + c], wall.rgb[wi * 3 + c]))
+                }
             }
         }
-        guard n > 0 else { return [1, 1, 1] }
-        let wMean = sumWallGray / n
-        let wStd = max(0.02, (sumWallGraySq / n - wMean * wMean).squareRoot())
-        var shotSum = [Double](repeating: 0, count: 3), wallSum = [Double](repeating: 0, count: 3)
-        for s in samples {
-            let d = abs((buffer.gray[s.shot] - mean) / std - (wall.gray[s.wall] - wMean) / wStd)
-            guard Double(d) <= threshold else { continue }
-            for c in 0..<3 {
-                shotSum[c] += Double(buffer.rgb[s.shot * 3 + c])
-                wallSum[c] += Double(wall.rgb[s.wall * 3 + c])
-            }
-        }
-        return (0..<3).map { c in
-            wallSum[c] > 1e-6 ? min(1.5, max(0.3, shotSum[c] / wallSum[c])) : 1
+        return channels.map { pairs in
+            Double(min(1.5, max(0.3, Self.modalRatio(pairs))))
         }
     }
 }
