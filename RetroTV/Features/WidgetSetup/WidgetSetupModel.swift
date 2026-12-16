@@ -38,6 +38,18 @@ final class WidgetSetupModel {
     private(set) var isDetectingIcons = false
     @ObservationIgnored private var detectionTask: Task<Void, Never>?
 
+    // Wallpaper photo: rebuilds an icon-free Home Screen from the original photo
+    enum WallpaperState: Equatable {
+        case none
+        case matching
+        case matched
+        case failed(String)
+    }
+    private(set) var wallpaperState: WallpaperState = .none
+    /// The user's own screenshot, kept while `screenshot` holds the rebuilt one.
+    @ObservationIgnored private var originalScreenshot: LoadedScreenshot?
+    @ObservationIgnored private var originalLabels: [DetectedLabel] = []
+
     // Layout
     private(set) var profile: HomeScreenProfile = HomeScreenProfiles.measured[0]
     private(set) var size: TVWidgetSize = .small
@@ -72,6 +84,9 @@ final class WidgetSetupModel {
         do {
             let shot = try ScreenshotProcessor.load(data: data)
             screenshot = shot
+            originalScreenshot = nil
+            originalLabels = []
+            wallpaperState = .none
             confirmedHomeScreen = false
             applyProfile(HomeScreenProfiles.suggestedProfile(for: shot.pixelSize))
             if let assessment, assessment.isBlocking {
@@ -117,10 +132,67 @@ final class WidgetSetupModel {
         return !detectedLabels.contains { $0.pixelRect.minY > statusBar }
     }
 
+    /// Lines the original wallpaper photo up with the screenshot and, if it fits,
+    /// replaces the screenshot with an icon-free rebuild of the Home Screen.
+    func importWallpaper(data: Data) async {
+        guard let base = originalScreenshot ?? screenshot else { return }
+        errorMessage = nil
+        let wallpaper: LoadedScreenshot
+        do {
+            wallpaper = try ScreenshotProcessor.load(data: data)
+        } catch {
+            wallpaperState = .failed("That photo couldn't be read. Try choosing it again.")
+            return
+        }
+        wallpaperState = .matching
+        let baseImage = base.image
+        let wallImage = wallpaper.image
+        let size = base.pixelSize
+        let inputs = SendableImages(base: baseImage, wallpaper: wallImage)
+        let rebuilt: CGImage? = await Task.detached(priority: .userInitiated) { () -> SendableImages? in
+            guard let match = WallpaperMatcher.match(screenshot: inputs.base, wallpaper: inputs.wallpaper),
+                  match.isConfident,
+                  let image = WallpaperMatcher.renderHomeScreen(wallpaper: inputs.wallpaper, match: match, size: size,
+                                                                colorSpace: inputs.base.colorSpace) else { return nil }
+            return SendableImages(base: image, wallpaper: inputs.wallpaper)
+        }.value?.base
+        guard let rebuilt else {
+            wallpaperState = .failed("That photo doesn't line up with the wallpaper in your screenshot. Choose the exact photo you set as your wallpaper, or use an empty-page screenshot instead.")
+            return
+        }
+        if originalScreenshot == nil {
+            originalScreenshot = base
+            originalLabels = detectedLabels
+        }
+        detectionTask?.cancel()
+        isDetectingIcons = false
+        detectedLabels = [] // rebuilt from the photo: no icons
+        screenshot = LoadedScreenshot(image: rebuilt, pixelSize: size, sourceOrientation: .up)
+        wallpaperState = .matched
+    }
+
+    /// Goes back to the user's own screenshot.
+    func undoWallpaper() {
+        if let original = originalScreenshot {
+            screenshot = original
+            if originalLabels.isEmpty {
+                startIconDetection(for: original.image) // detection may not have finished before
+            } else {
+                detectedLabels = originalLabels
+            }
+        }
+        originalScreenshot = nil
+        originalLabels = []
+        wallpaperState = .none
+    }
+
     func clearScreenshot() {
         detectionTask?.cancel()
         detectedLabels = []
         isDetectingIcons = false
+        originalScreenshot = nil
+        originalLabels = []
+        wallpaperState = .none
         screenshot = nil
         assessment = nil
         confirmedHomeScreen = false
@@ -292,4 +364,10 @@ final class WidgetSetupModel {
             return "No measured layout for this resolution yet. Positions are estimated, so calibrate them in the Align step."
         }
     }
+}
+
+/// CGImage is immutable, so handing it to a background task is safe.
+private struct SendableImages: @unchecked Sendable {
+    let base: CGImage
+    let wallpaper: CGImage
 }

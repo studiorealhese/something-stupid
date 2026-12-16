@@ -318,3 +318,112 @@ final class IconDetectorTests: XCTestCase {
         XCTAssertEqual(IconDetector.summary(of: [label("A", r), label("B", r), label("C", r), label("D", r)]), "A, B and 2 more")
     }
 }
+
+final class WallpaperMatcherTests: XCTestCase {
+    private let srgb = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    /// A textured, deterministic "wallpaper": a gradient plus coloured blobs.
+    private func makeWallpaper(seed: UInt64, size: CGSize = CGSize(width: 600, height: 1000)) -> CGImage {
+        var state = seed
+        func rnd() -> CGFloat {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return CGFloat((state >> 33) % 10_000) / 10_000
+        }
+        let ctx = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8,
+                            bytesPerRow: 0, space: srgb, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        let gradient = CGGradient(colorsSpace: srgb,
+                                  colors: [CGColor(red: rnd(), green: 0.4, blue: 0.2, alpha: 1),
+                                           CGColor(red: 0.1, green: rnd(), blue: 0.6, alpha: 1)] as CFArray,
+                                  locations: [0, 1])!
+        let flip = seed % 2 == 0
+        ctx.drawLinearGradient(gradient, start: CGPoint(x: flip ? size.width : 0, y: 0),
+                               end: CGPoint(x: flip ? 0 : size.width, y: size.height), options: [])
+        for _ in 0..<60 {
+            ctx.setFillColor(CGColor(red: rnd(), green: rnd(), blue: rnd(), alpha: 1))
+            let r = 20 + rnd() * 90
+            ctx.fillEllipse(in: CGRect(x: rnd() * size.width - r / 2, y: rnd() * size.height - r / 2, width: r, height: r))
+        }
+        return ctx.makeImage()!
+    }
+
+    /// A fake Home Screen: wallpaper at `rect`, dimmed, with a grid of white "app icons" on top.
+    private func makeScreenshot(wallpaper: CGImage, rect: CGRect, screen: CGSize, dim: CGFloat) -> CGImage {
+        let ctx = CGContext(data: nil, width: Int(screen.width), height: Int(screen.height), bitsPerComponent: 8,
+                            bytesPerRow: 0, space: srgb, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.draw(wallpaper, in: CGRect(x: rect.minX, y: screen.height - rect.maxY, width: rect.width, height: rect.height))
+        ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: dim))
+        ctx.fill(CGRect(origin: .zero, size: screen))
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        for row in 0..<6 {
+            for col in 0..<4 {
+                let x = 27 + CGFloat(col) * 90, yTop = 80 + CGFloat(row) * 100
+                ctx.fill(CGRect(x: x, y: screen.height - yTop - 62, width: 62, height: 62))
+            }
+        }
+        return ctx.makeImage()!
+    }
+
+    func testAspectFillCoversScreen() {
+        let r = WallpaperMatcher.aspectFillRect(image: CGSize(width: 600, height: 1000), screen: CGSize(width: 390, height: 844))
+        XCTAssertEqual(r.height, 844, accuracy: 0.01)
+        XCTAssertEqual(r.width, 506.4, accuracy: 0.01)
+        XCTAssertEqual(r.midX, 195, accuracy: 0.01)
+    }
+
+    func testFindsZoomedShiftedWallpaperBehindIcons() throws {
+        let wallpaper = makeWallpaper(seed: 7)
+        let screen = CGSize(width: 390, height: 844)
+        let fill = WallpaperMatcher.aspectFillRect(image: CGSize(width: 600, height: 1000), screen: screen)
+        let zoom: CGFloat = 1.12
+        let truth = CGRect(x: (screen.width - fill.width * zoom) / 2 + 18,
+                           y: (screen.height - fill.height * zoom) / 2 - 25,
+                           width: fill.width * zoom, height: fill.height * zoom)
+        let shot = makeScreenshot(wallpaper: wallpaper, rect: truth, screen: screen, dim: 0.2)
+
+        let match = try XCTUnwrap(WallpaperMatcher.match(screenshot: shot, wallpaper: wallpaper))
+        XCTAssertTrue(match.isConfident, "error \(match.error)")
+        XCTAssertEqual(match.rect.width / truth.width, 1, accuracy: 0.015)
+        XCTAssertEqual(match.rect.midX, truth.midX, accuracy: 4)
+        XCTAssertEqual(match.rect.midY, truth.midY, accuracy: 4)
+        // 20 % black overlay → wallpaper shown at ~80 % brightness.
+        for g in match.gain { XCTAssertEqual(g, 0.8, accuracy: 0.08) }
+
+        let rebuilt = try XCTUnwrap(WallpaperMatcher.renderHomeScreen(
+            wallpaper: wallpaper, match: match, size: PixelSize(width: 390, height: 844), colorSpace: srgb))
+        XCTAssertEqual(rebuilt.width, 390)
+        XCTAssertEqual(rebuilt.height, 844)
+    }
+
+    func testDetectsBlurredHomeScreenWallpaper() throws {
+        // "Same as Lock Screen" wallpapers can be shown blurred on the Home Screen.
+        let wallpaper = makeWallpaper(seed: 11)
+        let screen = CGSize(width: 390, height: 844)
+        let truth = WallpaperMatcher.aspectFillRect(image: CGSize(width: 600, height: 1000), screen: screen)
+        let blurredWallpaperOnly = try XCTUnwrap(WallpaperMatcher.renderHomeScreen(
+            wallpaper: wallpaper, match: WallpaperMatch(rect: truth, error: 0, gain: [1, 1, 1], blur: 20),
+            size: PixelSize(width: 390, height: 844), colorSpace: srgb))
+        // Put the same white icons on the blurred background.
+        let ctx = CGContext(data: nil, width: 390, height: 844, bitsPerComponent: 8, bytesPerRow: 0, space: srgb,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.draw(blurredWallpaperOnly, in: CGRect(origin: .zero, size: screen))
+        ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: 27, y: 844 - 142, width: 62, height: 62))
+        ctx.fill(CGRect(x: 117, y: 844 - 242, width: 62, height: 62))
+        let shot = ctx.makeImage()!
+
+        let match = try XCTUnwrap(WallpaperMatcher.match(screenshot: shot, wallpaper: wallpaper))
+        XCTAssertTrue(match.isConfident, "error \(match.error)")
+        XCTAssertGreaterThan(match.blur, 5, "should notice the blur")
+        XCTAssertEqual(match.rect.midX, truth.midX, accuracy: 6)
+        XCTAssertEqual(match.rect.midY, truth.midY, accuracy: 6)
+    }
+
+    func testRejectsADifferentPhoto() {
+        let screen = CGSize(width: 390, height: 844)
+        let shot = makeScreenshot(wallpaper: makeWallpaper(seed: 7),
+                                  rect: WallpaperMatcher.aspectFillRect(image: CGSize(width: 600, height: 1000), screen: screen),
+                                  screen: screen, dim: 0)
+        let match = WallpaperMatcher.match(screenshot: shot, wallpaper: makeWallpaper(seed: 100))
+        XCTAssertFalse(match?.isConfident ?? false, "error \(match?.error ?? -1)")
+    }
+}

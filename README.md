@@ -57,6 +57,10 @@ Seven-step flow (`RetroTV/Features/WidgetSetup`):
    **Icon check:** on-device text recognition (Vision) finds app labels, so the app can tell an empty page
    from one with icons. Slots with icons get a badge, and Position, Align and Preview warn by name
    ("Spotify and WhatsApp are inside this spot") before icons get baked into the widget.
+   **Wallpaper photo (icons removed automatically):** with any screenshot, the user can also pick the original
+   wallpaper photo. `WallpaperMatcher` finds how iOS shows it (extra zoom, offset, Home Screen blur, Dark Mode
+   dimming) by comparing it with the screenshot, ignoring icons, then rebuilds an icon-free Home Screen
+   from the photo. If the photo doesn't match (wrong photo), the app says so and keeps the screenshot.
 4. **Position:** Small (TV only) or Large (TV and cabinet). Tap one of the grid slots drawn over your screenshot.
 5. **Align:** drag the crop box, nudge in 1 px or 10 px steps, resize while keeping the aspect ratio, or reset to the grid.
    You can also set TV size and horizontal and vertical offset. A live widget preview shows the real crop and the TV together.

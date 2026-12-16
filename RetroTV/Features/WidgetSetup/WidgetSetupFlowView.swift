@@ -194,6 +194,9 @@ private struct ScreenshotStep: View {
                 Label("One empty-page screenshot works for any spot. You can put the TV wherever you like afterwards.", systemImage: "sparkles")
                     .font(.footnote)
                     .foregroundStyle(Theme.softInk)
+                Label("Already have a screenshot with apps on it? Use it anyway: next you can add your wallpaper photo, and RetroTV removes the apps for you.", systemImage: "wand.and.stars")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.softInk)
                 Label("Use the Home Screen, not the Lock Screen. They can show the wallpaper differently.", systemImage: "exclamationmark.triangle")
                     .font(.footnote)
                     .foregroundStyle(Theme.softInk)
@@ -325,7 +328,9 @@ private struct IconScanStatus: View {
 
     var body: some View {
         Group {
-            if model.isDetectingIcons {
+            if model.wallpaperState == .matched {
+                WallpaperPhotoFix(model: model)
+            } else if model.isDetectingIcons {
                 Label {
                     Text("Checking for app icons…")
                 } icon: {
@@ -335,13 +340,68 @@ private struct IconScanStatus: View {
                 Label("Empty page: only wallpaper found. You can put the TV anywhere.", systemImage: "checkmark.seal.fill")
                     .foregroundStyle(.green)
             } else {
-                Label("This screenshot has app icons. Spots with icons are marked in the next step. For a perfect result, use an empty page instead.",
-                      systemImage: "app.badge")
-                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("This screenshot has app icons. Add your wallpaper photo and RetroTV removes them for you.",
+                          systemImage: "app.badge")
+                        .foregroundStyle(.orange)
+                    WallpaperPhotoFix(model: model)
+                }
             }
         }
         .font(.footnote)
         .accessibilityIdentifier("setup.iconScan")
+    }
+}
+
+/// "Remove icons with my wallpaper photo": lines up the original photo with the screenshot.
+private struct WallpaperPhotoFix: View {
+    var model: WidgetSetupModel
+    @State private var item: PhotosPickerItem?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            switch model.wallpaperState {
+            case .matching:
+                Label {
+                    Text("Lining up your wallpaper photo…")
+                } icon: {
+                    ProgressView()
+                }
+            case .matched:
+                Label("Icons removed. The background now comes from your wallpaper photo, lined up with your screen.",
+                      systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(.green)
+                Button("Undo and use my screenshot") { model.undoWallpaper() }
+            case .failed(let message):
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                picker("Try another photo")
+            case .none:
+                picker("Remove icons with my wallpaper photo")
+                Text("Pick the original photo you set as your wallpaper. RetroTV finds how iOS zoomed and placed it, then rebuilds your Home Screen without any apps.")
+                    .foregroundStyle(Theme.softInk)
+            }
+        }
+        .font(.footnote)
+        .onChange(of: item) { _, newItem in
+            guard let newItem else { return }
+            Task {
+                defer { item = nil }
+                guard let data = try? await newItem.loadTransferable(type: Data.self) else {
+                    model.errorMessage = ScreenshotError.unreadable.localizedDescription
+                    return
+                }
+                await model.importWallpaper(data: data)
+            }
+        }
+    }
+
+    private func picker(_ title: String) -> some View {
+        PhotosPicker(selection: $item, matching: .images, preferredItemEncoding: .current) {
+            Label(title, systemImage: "wand.and.stars")
+        }
+        .buttonStyle(.bordered)
+        .accessibilityIdentifier("setup.pickWallpaper")
     }
 }
 
@@ -359,9 +419,10 @@ private struct IconsInCropWarning: View {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
                 .font(.footnote.weight(.semibold))
-                Text("Pick a spot without icons, or take the screenshot on an empty Home Screen page.")
+                Text("Remove them with your wallpaper photo, pick a spot without icons, or use an empty-page screenshot.")
                     .font(.footnote)
                     .foregroundStyle(Theme.softInk)
+                WallpaperPhotoFix(model: model)
                 Button("Choose a different screenshot") { model.clearScreenshot() }
                     .font(.footnote)
             }
