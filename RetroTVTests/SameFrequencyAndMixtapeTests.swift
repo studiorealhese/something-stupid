@@ -391,7 +391,8 @@ final class MixtapeBackendTests: XCTestCase {
         XCTAssertEqual(tapes.first?.sender.id, LocalDemoBackend.jules.id)
         XCTAssertFalse(tapes.first?.isOpened ?? true)
         XCTAssertTrue(all.allSatisfy { $0.tracks.allSatisfy(\.isDemo) }, "demo mixtapes never pretend to be real songs")
-        let cds = all.filter(\.isCD)
+        let cds = all.filter { $0.isCD && !$0.design.isDrop }
+        XCTAssertEqual(all.filter(\.design.isDrop).count, 1, "a demo Drop waits to be found")
         XCTAssertEqual(cds.count, 1, "a sealed demo CD waits in the drawer")
         XCTAssertEqual(cds.first?.design.cdKind, .memory)
         XCTAssertFalse(cds.first?.isOpened ?? true)

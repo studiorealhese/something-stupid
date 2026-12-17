@@ -19,7 +19,7 @@ final class RedesignTests: XCTestCase {
             XCTAssertNotNil(UIImage(named: skin.frameAsset), "\(skin.frameAsset) missing")
             XCTAssertNotNil(UIImage(named: skin.maskAsset), "\(skin.maskAsset) missing")
             if let second = skin.secondaryMaskAsset { XCTAssertNotNil(UIImage(named: second), "\(second) missing") }
-            XCTAssertNotNil(UIImage(named: "drop_\(skin.dropMedia)"), "drop_\(skin.dropMedia) missing")
+            XCTAssertNotNil(UIImage(named: skin.dropMedia), "\(skin.dropMedia) missing")
         }
     }
 

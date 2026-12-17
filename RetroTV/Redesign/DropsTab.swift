@@ -126,7 +126,7 @@ private struct DropRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image("drop_\(app.customization.currentSkin.dropMedia)")
+            Image(app.customization.currentSkin.dropMedia)
                 .resizable().scaledToFit().frame(width: 52, height: 52)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
@@ -218,7 +218,7 @@ struct DropFlowView: View {
             .accessibilityIdentifier("drop.checking")
         case .empty:
             VStack(spacing: 14) {
-                Image("drop_\(app.customization.currentSkin.dropMedia)").resizable().scaledToFit()
+                Image(app.customization.currentSkin.dropMedia).resizable().scaledToFit()
                     .frame(height: 120).opacity(0.25).accessibilityHidden(true)
                 Text("Nothing new right now.").font(Y2K.display(24))
                 Text("When a friend sends you a Drop, it'll be waiting here.")
@@ -255,7 +255,7 @@ struct DropFlowView: View {
         return VStack(spacing: 18) {
             Spacer()
             Text("FROM \(drop.sender.displayName.uppercased())").font(Y2K.label(13)).tracking(1.5)
-            Image("drop_\(skin.dropMedia)").resizable().scaledToFit()
+            Image(skin.dropMedia).resizable().scaledToFit()
                 .frame(maxHeight: 220)
                 .accessibilityLabel("A \(skin.dropObjectName)")
             Text(drop.hasMusic || drop.hasDemoMusicOnly ? "Play this Drop?" : "Open this Drop?")
@@ -396,7 +396,7 @@ struct DropBootView: View {
                 case .fileTransfer: return CGPoint(x: target.x, y: -geo.size.height * 0.2)
                 }
             }()
-            Image("drop_\(skin.dropMedia)").resizable().scaledToFit()
+            Image(skin.dropMedia).resizable().scaledToFit()
                 .frame(width: w * 0.34)
                 .rotationEffect(.degrees(skin.dropAnimation == .discBoot ? eased * 300 : 0))
                 .scaleEffect(1 - eased * 0.35)
