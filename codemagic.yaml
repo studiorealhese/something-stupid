@@ -17,6 +17,10 @@ definitions:
       brew install xcodegen
       xcodegen generate --spec project.yml
       xcodebuild -version
+      # Fetch Swift packages (Spotify iOS SDK) up front, so a download
+      # problem fails here with a clear message instead of mid-compile.
+      xcodebuild -resolvePackageDependencies -project RetroTV.xcodeproj -scheme RetroTV
+      grep -A3 '"identity" : "ios-sdk"' RetroTV.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved || true
 
 workflows:
   ios-tests:

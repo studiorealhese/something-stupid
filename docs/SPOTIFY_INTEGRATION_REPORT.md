@@ -126,7 +126,7 @@ Terms.
 
 Answers to your questions:
 
-- **Configuration you need:** Premium on the developer account; app settings as in `docs/SPOTIFY.md` (redirect URI, Web API + iOS, bundle ID `com.studiorealhese.retrotv`, testers in User Management).
+- **Configuration you need:** Premium on the developer account; app settings as in `docs/SPOTIFY.md` (redirect URI, iOS bundle ID `com.studiorealhese.retrotv`, testers in User Management).
 - **What you can test with your own account:** everything in the checklist. Gift playback through the Web API needs Premium on the *listening* account; yours already has it.
 - **How many testers:** 6 Spotify accounts in total (you + 5). TestFlight allows far more, but extra people can't sign in to Spotify (403 "not allowed", which the app explains). Treat App Remote's "open Spotify and play" as needing an allow-listed account too.
 - **Is Business approval needed for public release?** **Yes.** Personal is capped at 5 users and is non-commercial.
@@ -137,7 +137,7 @@ Answers to your questions:
 
 ### Before the build
 
-1. Dashboard as in `docs/SPOTIFY.md`. The new parts are **iOS** under APIs used and the **bundle ID**.
+1. Dashboard as in `docs/SPOTIFY.md` (done 17 Dec 2026: redirect URI saved, iOS bundle ID registered, one friend in User Management). A friend who installs from TestFlight also needs a TestFlight invite: internal testers are App Store Connect users; external testers need Beta App Review once.
 2. Optional, for a real two-person gift test: set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in Codemagic (`docs/BACKEND.md`). Without them the build uses the on-device demo backend: you can burn a CD to the demo friend and play it from **My CDs → Made by me**, but a second person won't receive it.
 3. Push `main` (CI runs the unit and UI tests), then push a tag such as `v0.2.0` to start the TestFlight workflow.
 

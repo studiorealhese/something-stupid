@@ -49,7 +49,7 @@ permissions** in the Spotify screen.
 1. developer.spotify.com → Dashboard → your app (Client ID
    `b57c8fdb73024e1ea34665f8f46bdefd`).
 2. **Redirect URIs**: `retrotv-spotify://callback` (sign-in *and* App Remote).
-3. **APIs used**: tick **Web API** and **iOS**.
+3. Scopes are not set in the Dashboard: the app requests them at sign-in (list above). The current Dashboard has no separate "APIs used" checkbox.
 4. **iOS app bundle**: `com.studiorealhese.retrotv`. App Remote refuses apps
    whose bundle ID isn't registered.
 5. **User Management**: add each tester's name and Spotify account email.
