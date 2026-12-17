@@ -1,6 +1,8 @@
 # Codemagic CI for RetroTV. No local Mac required.
 #
-#   ios-tests       – every push / PR: generate project, build app + widget,
+#   ios-validate    – push to ui-redesign/main, or manual: compile app + widget,
+#                     unit + UI tests, screenshots. Never signs or uploads.
+#   ios-tests       – manual only (older all-in-one test run): build app + widget,
 #                     run unit + UI tests on an iOS Simulator (unsigned).
 #   ios-testflight  – manual start or a tag like v0.1.0: sign with your App Store
 #                     Connect API key, archive, upload and submit to TestFlight.
@@ -23,21 +25,132 @@ definitions:
       grep -A3 '"identity" : "ios-sdk"' RetroTV.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved || true
 
 workflows:
+  # Validation only: compile app + widget, unit tests, UI tests, review
+  # screenshots. Unsigned Simulator build, no secrets, never uploads anything.
+  # Start it from the Codemagic UI (Start new build → ios-validate → branch),
+  # through the Codemagic API, or automatically on push to these branches.
+  ios-validate:
+    name: RetroTV · validate (compile, tests, screenshots; no upload)
+    instance_type: mac_mini_m2
+    max_build_duration: 75
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: ui-redesign
+          include: true
+          source: true
+        - pattern: main
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - *generate_project
+      - name: Pick an iPhone simulator
+        script: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)["devices"]
+          def version(key):
+              m = re.search(r"\.iOS-(\d+(?:-\d+)*)$", key)
+              return [int(x) for x in m.group(1).split("-")] if m else None
+          for runtime in sorted([k for k in data if version(k)], key=version, reverse=True):
+              phones = [d for d in data[runtime] if d["name"].startswith("iPhone") and d.get("isAvailable", True)]
+              if phones:
+                  print(phones[-1]["udid"]); break
+          ')
+          echo "Using simulator $UDID"
+          xcrun simctl list devices | grep "$UDID"
+          echo "SIM_UDID=$UDID" >> "$CM_ENV"
+      # Compile errors fail here, clearly separated from test failures.
+      - name: Compile app, widget and tests
+        script: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build-for-testing \
+            -project RetroTV.xcodeproj -scheme RetroTV \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO > build/compile.log 2>&1 || true
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build/compile.log | sort -u | head -120 || true
+          if ! grep -q "TEST BUILD SUCCEEDED" build/compile.log; then
+            echo "COMPILE_FAILED=1" >> "$CM_ENV"
+            echo "Compile failed: see compile.log"
+          fi
+      - name: Unit tests
+        script: |
+          [ "${COMPILE_FAILED:-0}" = "1" ] && { echo "Skipped: compile failed"; exit 0; }
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project RetroTV.xcodeproj -scheme RetroTV \
+            -destination "id=$SIM_UDID" -derivedDataPath build/dd \
+            -only-testing:RetroTVTests \
+            -resultBundlePath build/Unit.xcresult > build/unit.log 2>&1 \
+            || echo "UNIT_FAILED=1" >> "$CM_ENV"
+          tail -40 build/unit.log
+      - name: UI tests and screenshots
+        script: |
+          [ "${COMPILE_FAILED:-0}" = "1" ] && { echo "Skipped: compile failed"; exit 0; }
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project RetroTV.xcodeproj -scheme RetroTV \
+            -destination "id=$SIM_UDID" -derivedDataPath build/dd \
+            -only-testing:RetroTVUITests \
+            -resultBundlePath build/UI.xcresult > build/ui.log 2>&1 \
+            || echo "UI_FAILED=1" >> "$CM_ENV"
+          tail -40 build/ui.log
+      - name: Summarise results and export screenshots
+        script: |
+          mkdir -p build/screenshots
+          echo "compile_failed=${COMPILE_FAILED:-0}" > build/summary.txt
+          for b in Unit UI; do
+            [ -d "build/$b.xcresult" ] || continue
+            xcrun xcresulttool get test-results summary --path "build/$b.xcresult" --format json > "build/$b-summary.json" 2>/dev/null || true
+            python3 - "$b" >> build/summary.txt <<'PY' || true
+          import json, sys
+          name = sys.argv[1]
+          s = json.load(open(f"build/{name}-summary.json"))
+          print(f"{name}: {s.get('result')} passed={s.get('passedTests')} failed={s.get('failedTests')} skipped={s.get('skippedTests')}")
+          for f in s.get("testFailures", []):
+              print(f"  FAIL {f.get('testIdentifierString') or f.get('testName')}: {f.get('failureText','').strip()[:400]}")
+          PY
+            xcrun xcresulttool export attachments --path "build/$b.xcresult" --output-path "build/raw-$b" >/dev/null 2>&1 || true
+            [ -f "build/raw-$b/manifest.json" ] && python3 - "$b" <<'PY' || true
+          import json, os, shutil, sys
+          b = sys.argv[1]; raw = f"build/raw-{b}"
+          for test in json.load(open(os.path.join(raw, "manifest.json"))):
+              for a in test.get("attachments", []):
+                  name = a.get("suggestedHumanReadableName") or a["exportedFileName"]
+                  base = name.split("_0_")[0] if "_0_" in name else os.path.splitext(name)[0]
+                  ext = os.path.splitext(a["exportedFileName"])[1] or ".png"
+                  shutil.copy(os.path.join(raw, a["exportedFileName"]), os.path.join("build/screenshots", base + ext))
+          PY
+          done
+          cat build/summary.txt
+          ls build/screenshots | head -120
+          (cd build && zip -qr results.zip screenshots summary.txt compile.log *-summary.json unit.log ui.log 2>/dev/null) || true
+      - name: Fail if anything failed
+        script: |
+          if [ "${COMPILE_FAILED:-0}" = "1" ] || [ "${UNIT_FAILED:-0}" = "1" ] || [ "${UI_FAILED:-0}" = "1" ]; then
+            echo "compile=${COMPILE_FAILED:-0} unit=${UNIT_FAILED:-0} ui=${UI_FAILED:-0}"; exit 1
+          fi
+          echo "Compiled; all unit and UI tests passed."
+    artifacts:
+      - build/results.zip
+      - build/summary.txt
+      - build/compile.log
+
   ios-tests:
     name: RetroTV · build & test (Simulator)
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
       xcode: latest
-    triggering:
-      events:
-        - push
-        - pull_request
-      branch_patterns:
-        - pattern: "*"
-          include: true
-          source: true
-      cancel_previous_builds: true
+    # Manual only now: ios-validate runs on push, so free minutes aren't
+    # spent twice on the same commit.
     scripts:
       - *generate_project
       - name: Pick an iPhone simulator
