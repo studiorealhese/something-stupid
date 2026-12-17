@@ -37,6 +37,7 @@ final class LyricsAndBlendTests: XCTestCase {
         let lyrics = try await SampleLyricsProvider().lyrics(for: track)
         XCTAssertFalse(lyrics?.lines.isEmpty ?? true)
         XCTAssertTrue(AppModel.noLyricsNote(simulated: false).contains("licensed"))
+        XCTAssertTrue(AppModel.noLyricsNote(simulated: false, testLyrics: true).contains("test lyrics"))
         XCTAssertFalse(AppModel.noLyricsNote(simulated: true).isEmpty)
     }
 

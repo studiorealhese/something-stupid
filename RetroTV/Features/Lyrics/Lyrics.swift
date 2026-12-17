@@ -54,9 +54,13 @@ actor LyricsService {
     /// (Musixmatch, LyricFind…): implement `LyricsProvider`, return `Lyrics`
     /// with its `language` and attribution, and add it here. Sync, the 11
     /// styles, offsets, widgets and multilingual rendering need no change.
-    /// LRCLIB (unauthorized) is kept only in Git history: commit 34e1875.
-    nonisolated static func makeDefaultProviders() -> [LyricsProvider] { [SampleLyricsProvider()] }
-    nonisolated static var defaultProviderIDs: [String] { makeDefaultProviders().map(\.id) }
+    /// LRCLIB (unlicensed) is added only in development and TestFlight builds,
+    /// for private testing at the owner's request; App Store builds never get it.
+    nonisolated static func makeDefaultProviders(privateBuild: Bool = TestLyrics.isPrivateBuild) -> [LyricsProvider] {
+        privateBuild ? [SampleLyricsProvider(), LRCLibProvider()] : [SampleLyricsProvider()]
+    }
+    /// Providers in an App Store build.
+    nonisolated static var defaultProviderIDs: [String] { makeDefaultProviders(privateBuild: false).map(\.id) }
 
     func lyrics(for track: TrackInfo) async -> Lyrics? {
         if let cached = cache[track.id] { return cached }

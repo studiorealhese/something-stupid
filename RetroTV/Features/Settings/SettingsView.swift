@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
+    @AppStorage(TestLyrics.enabledKey) private var testLyricsOn = true
 
     var body: some View {
         NavigationStack {
@@ -36,6 +37,22 @@ struct SettingsView: View {
                         .font(.footnote)
                 } header: {
                     Text("Home Screen widget")
+                }
+                if TestLyrics.isPrivateBuild {
+                    Section {
+                        Toggle(isOn: $testLyricsOn) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Lyrics for real songs (test)")
+                                Text("Looks up synced lyrics on LRCLIB. Only the song title, artist, album and length are sent.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("settings.testLyrics")
+                        Text("Private testing only. These lyrics aren't licensed, so this switch exists only in TestFlight and development builds, never in the App Store version.")
+                            .font(.footnote)
+                    } header: {
+                        Text("Private testing")
+                    }
                 }
                 Section("About") {
                     NavigationLink("Diagnostics") { DiagnosticsView() }

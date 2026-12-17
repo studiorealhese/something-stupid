@@ -460,7 +460,7 @@ final class LyricsPolicyTests: XCTestCase {
     func testRealSpotifySongsGetNoLyrics() async {
         let real = TrackInfo(id: "4uLU6hMCjMI75M1A2tKUQC", title: "Any song", artist: "Any artist", album: "Any album",
                              artworkURL: nil, durationMs: 200_000, spotifyURL: nil)
-        let found = await LyricsService().lyrics(for: real)
+        let found = await LyricsService(providers: LyricsService.makeDefaultProviders(privateBuild: false)).lyrics(for: real)
         XCTAssertNil(found)
     }
 

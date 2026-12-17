@@ -30,7 +30,7 @@ extension AppModel {
                     content.lineProgress = screenBuilder.lineProgress(at: date)
                     content.lyricLanguage = channelLyrics?.language
                 } else {
-                    content.lyricsNote = Self.noLyricsNote(simulated: state.isSimulated)
+                    content.lyricsNote = Self.noLyricsNote(simulated: state.isSimulated, testLyrics: TestLyrics.isActive)
                 }
             }
             return content
@@ -40,8 +40,9 @@ extension AppModel {
 
 extension AppModel {
     /// Honest reason a song has no lyrics on screen.
-    nonisolated static func noLyricsNote(simulated: Bool) -> String {
-        simulated ? "No lyrics for this demo song"
-                  : "Lyrics for Spotify songs need a licensed lyrics partner (not available yet)"
+    nonisolated static func noLyricsNote(simulated: Bool, testLyrics: Bool = false) -> String {
+        if simulated { return "No lyrics for this demo song" }
+        if testLyrics { return "No synced lyrics found for this song (test lyrics)" }
+        return "Lyrics for Spotify songs need a licensed lyrics partner (not available yet)"
     }
 }
