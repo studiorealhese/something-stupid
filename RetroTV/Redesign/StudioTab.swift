@@ -26,6 +26,7 @@ struct StudioTab: View {
     @State private var section: Section = .device
     @State private var previewSize: PreviewSize = .device
     @State private var selectedSticker: UUID?
+    @State private var showBlend = false
 
     private var customization: CustomizationModel { app.customization }
 
@@ -35,6 +36,7 @@ struct StudioTab: View {
                 .padding(.horizontal, 20).padding(.top, 8)
 
             preview
+                .id(showBlend) // reload the wallpaper piece after setup
                 .frame(height: 250)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
@@ -45,6 +47,11 @@ struct StudioTab: View {
                         Text(size == .device ? "Edit" : size.rawValue)
                     }
                     .accessibilityIdentifier("studio.preview.\(size.rawValue)")
+                }
+                if previewSize != .device {
+                    Button("Blend") { showBlend = true }
+                        .buttonStyle(.y2kChip)
+                        .accessibilityIdentifier("studio.blend")
                 }
             }
             .padding(.bottom, 10)
@@ -66,6 +73,12 @@ struct StudioTab: View {
                 editor
                     .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .sheet(isPresented: $showBlend) {
+            NavigationStack {
+                BlendSetupView()
+                    .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { showBlend = false }.accessibilityIdentifier("blend.done") } }
             }
         }
     }
@@ -105,14 +118,28 @@ struct StudioTab: View {
 struct WidgetMock: View {
     enum Family { case small, medium }
     var family: Family
+    /// Seamless wallpaper piece; nil uses the one saved for this size, if any.
+    var wallpaper: CGImage?
+    var usesSavedWallpaper = true
     @Environment(AppModel.self) private var app
+
+    private var background: CGImage? {
+        if let wallpaper { return wallpaper }
+        guard usesSavedWallpaper else { return nil }
+        return SharedWidgetStore.live().blendImage(family == .small ? .small : .medium, maxPixelSize: 700)
+    }
 
     var body: some View {
         let skin = app.customization.currentSkin
         let side: CGFloat = 158
+        let wall = background
         ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Y2K.paper)
-            RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Y2K.ink.opacity(0.25), lineWidth: 1)
+            if let wall {
+                Image(decorative: wall, scale: 1).resizable().scaledToFill()
+            } else {
+                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Y2K.paper)
+                RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Y2K.ink.opacity(0.25), lineWidth: 1)
+            }
             if family == .medium && skin.family == .square {
                 HStack(spacing: 12) {
                     MyDeviceView()
@@ -121,6 +148,9 @@ struct WidgetMock: View {
                         Text(content.title).font(.system(size: 16, weight: .heavy, design: .rounded)).lineLimit(2)
                         Text(content.subtitle).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Y2K.soft).lineLimit(1)
                     }
+                    .foregroundStyle(wall == nil ? Y2K.ink : .white)
+                    .padding(wall == nil ? 0 : 8)
+                    .background { if wall != nil { RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.38)) } }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.trailing, 14)
@@ -303,6 +333,16 @@ private struct StylePicker: View {
                         title: \.displayName) { customization.currentLook.style = $0 }
             if customization.currentLook.style == .photo && customization.currentLook.photoFileName == nil {
                 Text("Pick a photo under Background.").font(Y2K.body(13)).foregroundStyle(Y2K.soft)
+            }
+            if customization.currentLook.style == .lyrics {
+                Text("LYRIC MOTION").font(Y2K.label(11)).foregroundStyle(Y2K.soft).padding(.top, 6)
+                FlowChoices(items: LyricMotion.allCases, selected: customization.currentLook.lyricMotion,
+                            title: \.displayName) { customization.currentLook.lyricMotion = $0 }
+                Text("LYRIC SIZE").font(Y2K.label(11)).foregroundStyle(Y2K.soft).padding(.top, 6)
+                FlowChoices(items: LyricSize.allCases, selected: customization.currentLook.lyricSize,
+                            title: \.displayName) { customization.currentLook.lyricSize = $0 }
+                Text("Lyric colours follow Colors, the font follows Type. Lyrics show for demo songs now; for Spotify songs they need a licensed lyrics partner and Spotify's permission, so they say so instead of showing nothing.")
+                    .font(Y2K.body(13)).foregroundStyle(Y2K.soft)
             }
         }
     }

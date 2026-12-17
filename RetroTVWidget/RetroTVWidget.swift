@@ -34,6 +34,8 @@ struct DeviceWidgetEntry: TimelineEntry {
     let artwork: CGImage?
     let photo: CGImage?
     let ping: Date?
+    /// The wallpaper piece behind this widget (seamless mode), if set up.
+    var wallpaper: CGImage? = nil
 
     static let placeholder = DeviceWidgetEntry(date: .now, skin: .crtSilver, look: DeviceLook.starter(for: .crtSilver),
                                                content: ScreenContent(kind: .song, title: "Something Stupid", subtitle: "your music here"),
@@ -47,7 +49,7 @@ struct DeviceWidgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> DeviceWidgetEntry { .placeholder }
 
     func getSnapshot(in context: Context, completion: @escaping (DeviceWidgetEntry) -> Void) {
-        completion(context.isPreview ? .placeholder : (entries(from: .now).first ?? .placeholder))
+        completion(context.isPreview ? .placeholder : (entries(from: .now, family: Self.blendFamily(context.family)).first ?? .placeholder))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<DeviceWidgetEntry>) -> Void) {
@@ -55,14 +57,17 @@ struct DeviceWidgetProvider: TimelineProvider {
         let state = store.loadWidgetState()
         WidgetDiagnostics.recordBuild(.init(builtAt: .now, family: context.family == .systemMedium ? "medium" : "small",
                                             stateUpdatedAt: state?.updatedAt, ping: state?.diagnosticPing), in: store)
-        let list = entries(from: .now, store: store, state: state)
+        let list = entries(from: .now, family: Self.blendFamily(context.family), store: store, state: state)
         // Ask again after the last change we scheduled, at most hourly.
         let next = min(max((list.last?.date ?? .now).addingTimeInterval(60), Date.now.addingTimeInterval(10 * 60)),
                        Date.now.addingTimeInterval(60 * 60))
         completion(Timeline(entries: list.isEmpty ? [.placeholder] : list, policy: .after(next)))
     }
 
-    func entries(from start: Date, store: SharedWidgetStore = .live(), state: WidgetState? = nil) -> [DeviceWidgetEntry] {
+    static func blendFamily(_ family: WidgetFamily) -> BlendFamily { family == .systemMedium ? .medium : .small }
+
+    func entries(from start: Date, family: BlendFamily = .small, store: SharedWidgetStore = .live(),
+                 state: WidgetState? = nil) -> [DeviceWidgetEntry] {
         guard let state = state ?? store.loadWidgetState() else { return [.placeholder] }
         let skin = state.skin ?? state.device.map { DeviceSkinID(migrating: $0) } ?? .crtSilver
         let look = state.look ?? DeviceLook.starter(for: skin)
@@ -70,12 +75,32 @@ struct DeviceWidgetProvider: TimelineProvider {
         let artwork = store.mediaImage(content.artworkFileName, maxPixelSize: 360)
         let photo = store.mediaImage(look.photoFileName, maxPixelSize: 900)
         let ping = state.diagnosticPing.flatMap { start.timeIntervalSince($0) < 300 ? $0 : nil }
+        let wallpaper = store.blendImage(family)
 
         func entry(_ date: Date, _ content: ScreenContent) -> DeviceWidgetEntry {
-            DeviceWidgetEntry(date: date, skin: skin, look: look, content: content, artwork: artwork, photo: photo, ping: ping)
+            DeviceWidgetEntry(date: date, skin: skin, look: look, content: content, artwork: artwork, photo: photo, ping: ping,
+                              wallpaper: wallpaper)
         }
 
         var result = [entry(start, Self.content(content, at: start, endsAt: state.playbackEndsAt))]
+        // Lyrics style: one entry per scheduled line (WidgetKit swaps them; it
+        // may run a little late, iOS decides).
+        if look.style == .lyrics, content.kind == .song, !state.lyricSchedule.isEmpty {
+            func lyric(_ base: ScreenContent, at date: Date) -> ScreenContent {
+                var c = base
+                if let current = state.lyricSchedule.last(where: { $0.date <= date }) {
+                    c.lyricLine = current.line
+                    c.nextLyricLine = current.next
+                    c.lineProgress = 0
+                }
+                return c
+            }
+            result[0] = entry(start, Self.content(lyric(content, at: start), at: start, endsAt: state.playbackEndsAt))
+            for item in state.lyricSchedule where item.date > start {
+                guard result.count < 60 else { break }
+                result.append(entry(item.date, Self.content(lyric(content, at: item.date), at: item.date, endsAt: state.playbackEndsAt)))
+            }
+        }
         // One more entry when the song should be over, so the widget doesn't
         // keep claiming it.
         if content.kind == .song, let end = state.playbackEndsAt, end > start {
@@ -135,7 +160,14 @@ struct DeviceWidgetView: View {
             }
         }
         .containerBackground(for: .widget) {
-            colorScheme == .dark ? Color.black : Color.white
+            if let wallpaper = entry.wallpaper {
+                // Seamless: the exact wallpaper behind this widget, so the device
+                // looks like it sits on the Home Screen. iOS drops it in tinted /
+                // clear styles (the device then floats on the system background).
+                Image(decorative: wallpaper, scale: 1).resizable().scaledToFill()
+            } else {
+                colorScheme == .dark ? Color.black : Color.white
+            }
         }
         .widgetURL(DeepLink.television.url)
     }
@@ -167,6 +199,13 @@ struct DeviceWidgetView: View {
             }
         }
         .minimumScaleFactor(0.7)
+        .foregroundStyle(entry.wallpaper == nil ? Color.primary : .white)
+        .padding(entry.wallpaper == nil ? 0 : 10)
+        .background {
+            if entry.wallpaper != nil {
+                RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.38))
+            }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

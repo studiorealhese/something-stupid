@@ -16,6 +16,8 @@ enum ScreenStyle: String, Codable, CaseIterable, Identifiable, Hashable {
     case minimal
     /// Green-on-black terminal readout.
     case terminal
+    /// The current lyric line (when lyrics are available for the song).
+    case lyrics
 
     var id: String { rawValue }
     var displayName: String {
@@ -26,8 +28,31 @@ enum ScreenStyle: String, Codable, CaseIterable, Identifiable, Hashable {
         case .photo: return "Photo"
         case .minimal: return "Minimal"
         case .terminal: return "Terminal"
+        case .lyrics: return "Lyrics"
         }
     }
+}
+
+/// How a new lyric line arrives on the screen.
+enum LyricMotion: String, Codable, CaseIterable, Identifiable, Hashable {
+    case fade, slide, typewriter, karaoke, none
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .fade: return "Fade"
+        case .slide: return "Slide"
+        case .typewriter: return "Typewriter"
+        case .karaoke: return "Karaoke"
+        case .none: return "Still"
+        }
+    }
+}
+
+enum LyricSize: String, Codable, CaseIterable, Identifiable, Hashable {
+    case small, medium, large
+    var id: String { rawValue }
+    var displayName: String { rawValue.capitalized }
+    var scale: CGFloat { self == .small ? 0.11 : self == .medium ? 0.14 : 0.18 }
 }
 
 /// Screen colours. The shell art is pre-coloured, so "Colors" in the
@@ -158,8 +183,25 @@ struct DeviceLook: Codable, Hashable {
     var stickers: [PlacedSticker] = []
     /// App Group media file used when `backdrop == .photo` or `style == .photo`.
     var photoFileName: String?
+    var lyricMotion: LyricMotion = .fade
+    var lyricSize: LyricSize = .medium
 
     static let maxStickers = 12
+
+    init() {}
+
+    // Every field optional on decode, so looks saved by older builds keep working.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        style = (try? c.decodeIfPresent(ScreenStyle.self, forKey: .style)) ?? .song
+        palette = (try? c.decodeIfPresent(ScreenPalette.self, forKey: .palette)) ?? .night
+        backdrop = (try? c.decodeIfPresent(ScreenBackdrop.self, forKey: .backdrop)) ?? .none
+        font = (try? c.decodeIfPresent(ScreenFont.self, forKey: .font)) ?? .rounded
+        stickers = (try? c.decodeIfPresent([PlacedSticker].self, forKey: .stickers)) ?? []
+        photoFileName = try? c.decodeIfPresent(String.self, forKey: .photoFileName)
+        lyricMotion = (try? c.decodeIfPresent(LyricMotion.self, forKey: .lyricMotion)) ?? .fade
+        lyricSize = (try? c.decodeIfPresent(LyricSize.self, forKey: .lyricSize)) ?? .medium
+    }
 
     /// Sensible starting look per device so each feels right out of the box.
     static func starter(for id: DeviceSkinID) -> DeviceLook {
@@ -221,6 +263,13 @@ struct ScreenContent: Codable, Hashable {
     var artworkFileName: String?
     /// When this reading was taken (Spotify reading time, not render time).
     var capturedAt: Date = .now
+    /// The lyric line playing now and the one after (Lyrics style).
+    var lyricLine: String?
+    var nextLyricLine: String?
+    /// 0…1 through the current line (karaoke / typewriter).
+    var lineProgress: Double = 0
+    /// Why there are no lyrics, shown in the Lyrics style instead.
+    var lyricsNote: String?
 
     static let connect = ScreenContent(kind: .connect, title: "Connect Spotify", subtitle: "to show your music")
     static let idle = ScreenContent(kind: .idle, title: "Nothing playing", subtitle: "")

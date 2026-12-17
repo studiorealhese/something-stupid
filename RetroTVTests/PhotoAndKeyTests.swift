@@ -45,7 +45,7 @@ final class PhotoAndKeyTests: XCTestCase {
         XCTAssertNotNil(properties(original)[kCGImagePropertyGPSDictionary], "fixture has GPS")
         let result = try XCTUnwrap(DropPhotoCompressor.compress(original))
         XCTAssertLessThanOrEqual(result.jpeg.count, DropPhotoCompressor.targetBytes)
-        XCTAssertLessThanOrEqual(max(result.pixelWidth, result.pixelHeight), DropPhotoCompressor.maxPixel)
+        XCTAssertEqual(max(result.pixelWidth, result.pixelHeight), DropPhotoCompressor.maxPixel, "a normal photo keeps full sharpness")
         let props = properties(result.jpeg)
         XCTAssertNil(props[kCGImagePropertyGPSDictionary], "location must never be uploaded")
         let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any]

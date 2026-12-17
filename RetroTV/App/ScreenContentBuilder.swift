@@ -23,7 +23,24 @@ extension AppModel {
                let id = sameFrequency.confirmedFriendIDs.first, let friend = social.friend(id) {
                 content.sharedWith = friend.displayName
             }
+            if customization.currentLook.style == .lyrics {
+                if let line = state.lyricLine {
+                    content.lyricLine = line
+                    content.nextLyricLine = state.nextLyricLine
+                    content.lineProgress = screenBuilder.lineProgress(at: date)
+                } else {
+                    content.lyricsNote = Self.noLyricsNote(simulated: state.isSimulated)
+                }
+            }
             return content
         }
+    }
+}
+
+extension AppModel {
+    /// Honest reason a song has no lyrics on screen.
+    nonisolated static func noLyricsNote(simulated: Bool) -> String {
+        simulated ? "No lyrics for this demo song"
+                  : "Lyrics for Spotify songs need a licensed lyrics partner (not available yet)"
     }
 }

@@ -177,6 +177,7 @@ struct DeviceScreenView: View {
             case .photo: titleStack(alignment: .bottomLeading, titleScale: 0.11).foregroundStyle(onPhotoInk)
             case .minimal: titleStack(alignment: .bottomLeading, titleScale: 0.08)
             case .terminal: terminalLayout
+            case .lyrics: lyricsLayout
             }
             badges
         }
@@ -315,6 +316,103 @@ struct Scanlines: View {
                 context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(color))
                 y += 3
             }
+        }
+    }
+}
+
+// MARK: - Lyrics
+
+extension DeviceScreenView {
+    @ViewBuilder
+    var lyricsLayout: some View {
+        let size = base * look.lyricSize.scale
+        if let line = content.lyricLine {
+            VStack(alignment: .leading, spacing: base * 0.04) {
+                LyricLineView(line: line, progress: content.lineProgress, motion: look.lyricMotion,
+                              font: look.font.font(size: size), ink: ink)
+                if let next = content.nextLyricLine, !next.isEmpty {
+                    Text(next)
+                        .font(look.font.font(size: size * 0.62, weight: .semibold))
+                        .lineLimit(2).minimumScaleFactor(0.5)
+                        .opacity(0.45)
+                }
+                Spacer(minLength: 0)
+                Text("\(content.title) · \(content.subtitle)")
+                    .font(look.font.font(size: base * 0.05, weight: .semibold))
+                    .lineLimit(1).opacity(0.6)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        } else {
+            VStack(spacing: base * 0.03) {
+                Text(content.title).font(look.font.font(size: base * 0.11)).lineLimit(2).minimumScaleFactor(0.5)
+                Text(content.subtitle).font(look.font.font(size: base * 0.07, weight: .semibold)).lineLimit(1).opacity(0.75)
+                if let note = content.lyricsNote {
+                    Text(note).font(.system(size: base * 0.045, weight: .semibold, design: .rounded))
+                        .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6).opacity(0.55)
+                        .padding(.top, base * 0.02)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// One lyric line with its arrival style. Fade/slide animate when the line
+/// changes (in the app; the widget swaps lines on its timeline). Karaoke
+/// fills the line as it plays; typewriter reveals it letter by letter.
+struct LyricLineView: View {
+    let line: String
+    let progress: Double
+    let motion: LyricMotion
+    let font: Font
+    let ink: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            content
+                .id(line)
+                .transition(transition)
+        }
+        .animation(reduceMotion || motion == .none ? nil : .easeInOut(duration: 0.35), value: line)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+            switch motion {
+            case .karaoke:
+                text(line).opacity(0.35)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { geo in
+                            text(line).mask(alignment: .leading) {
+                                Rectangle().frame(width: geo.size.width * min(max(progress, 0), 1))
+                            }
+                        }
+                    }
+            case .typewriter:
+                let count = reduceMotion ? line.count : max(1, Int((Double(line.count) * min(progress * 1.6, 1)).rounded(.up)))
+                ZStack(alignment: .topLeading) {
+                    text(line).hidden()
+                    text(String(line.prefix(count)))
+                }
+            case .fade, .slide, .none:
+                text(line)
+            }
+    }
+
+    private func text(_ s: String) -> some View {
+        Text(s).font(font).foregroundStyle(ink).lineLimit(3).minimumScaleFactor(0.45)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var transition: AnyTransition {
+        if reduceMotion { return .opacity }
+        switch motion {
+        case .slide: return .asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                        removal: .move(edge: .top).combined(with: .opacity))
+        case .none: return .identity
+        default: return .opacity
         }
     }
 }

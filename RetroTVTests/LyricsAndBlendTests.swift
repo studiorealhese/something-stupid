@@ -1,0 +1,114 @@
+import CoreGraphics
+import XCTest
+@testable import RetroTV
+
+/// Lyrics on device screens and seamless (wallpaper-matched) widgets.
+final class LyricsAndBlendTests: XCTestCase {
+
+    // MARK: Lyrics
+
+    func testLyricsIsAScreenStyleWithMotionAndSize() {
+        XCTAssertTrue(ScreenStyle.allCases.contains(.lyrics))
+        XCTAssertEqual(LyricMotion.allCases.count, 5)
+        XCTAssertEqual(LyricSize.allCases.count, 3)
+        XCTAssertLessThan(LyricSize.small.scale, LyricSize.large.scale)
+    }
+
+    func testLyricChoicesRoundTrip() throws {
+        var look = DeviceLook()
+        look.style = .lyrics
+        look.lyricMotion = .karaoke
+        look.lyricSize = .large
+        let back = try JSONDecoder().decode(DeviceLook.self, from: JSONEncoder().encode(look))
+        XCTAssertEqual(back, look)
+    }
+
+    func testLooksSavedBeforeLyricsStillDecode() throws {
+        let old = #"{"style":"pixel","palette":"lcd","backdrop":"dots","font":"mono","stickers":[]}"#
+        let look = try JSONDecoder().decode(DeviceLook.self, from: Data(old.utf8))
+        XCTAssertEqual(look.style, .pixel)
+        XCTAssertEqual(look.palette, .lcd)
+        XCTAssertEqual(look.lyricMotion, .fade)
+        XCTAssertEqual(look.lyricSize, .medium)
+    }
+
+    func testDemoLyricsExistAndSpotifySongsExplainWhyNot() async throws {
+        let track = try XCTUnwrap(DemoCatalog.tracks.first { DemoCatalog.lyrics[$0.id] != nil })
+        let lyrics = try await SampleLyricsProvider().lyrics(for: track)
+        XCTAssertFalse(lyrics?.lines.isEmpty ?? true)
+        XCTAssertTrue(AppModel.noLyricsNote(simulated: false).contains("licensed"))
+        XCTAssertFalse(AppModel.noLyricsNote(simulated: true).isEmpty)
+    }
+
+    func testScreenContentCarriesLyricLines() throws {
+        var c = ScreenContent(kind: .song, title: "T", subtitle: "A")
+        c.lyricLine = "first line"
+        c.nextLyricLine = "second"
+        c.lineProgress = 0.5
+        let back = try JSONDecoder().decode(ScreenContent.self, from: JSONEncoder().encode(c))
+        XCTAssertEqual(back.lyricLine, "first line")
+        XCTAssertEqual(back.nextLyricLine, "second")
+    }
+
+    // MARK: Seamless widgets
+
+    func testBlendRectsFitEveryKnownIPhone() {
+        for profile in HomeScreenProfiles.all {
+            for family in BlendFamily.allCases {
+                for slot in family.slots {
+                    let r = profile.blendRect(family, slot: slot)
+                    XCTAssertTrue(profile.pixelSize.bounds.contains(r), "\(profile.id) \(family) \(slot.id) leaves the screen")
+                    XCTAssertEqual(r.height, CGFloat(profile.smallSide), accuracy: 1)
+                    XCTAssertEqual(r.width, CGFloat(family == .small ? profile.smallSide : profile.wideWidth), accuracy: 1)
+                }
+            }
+        }
+    }
+
+    func testSmallColumnsAndMediumRows() {
+        let p = HomeScreenProfiles.measured[0]
+        let right = p.blendRect(.small, slot: BlendSlot(column: 1, row: 0))
+        XCTAssertEqual(right.minX, CGFloat(p.columnX[1]))
+        let bottom = p.blendRect(.medium, slot: BlendSlot(column: 0, row: 2))
+        XCTAssertEqual(bottom.minY, CGFloat(p.rowY[2]))
+        XCTAssertEqual(bottom.minX, CGFloat(p.columnX[0]))
+        XCTAssertEqual(BlendFamily.small.slots.count, 6)
+        XCTAssertEqual(BlendFamily.medium.slots.count, 3)
+    }
+
+    func testNudgeMovesTheCropButStaysOnScreen() {
+        let p = HomeScreenProfiles.measured[0]
+        let base = p.blendRect(.small, slot: BlendSlot(column: 0, row: 0))
+        let moved = p.blendRect(.small, slot: BlendSlot(column: 0, row: 0), nudgeX: 4, nudgeY: -6)
+        XCTAssertEqual(moved.minX - base.minX, 4)
+        XCTAssertEqual(moved.minY - base.minY, -6)
+        let far = p.blendRect(.small, slot: BlendSlot(column: 1, row: 2), nudgeX: 5000, nudgeY: 5000)
+        XCTAssertTrue(p.pixelSize.bounds.contains(far))
+    }
+
+    func testBlendSaveLoadAndRemove() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = SharedWidgetStore(directory: dir, isShared: false)
+        let crop = try XCTUnwrap(Self.image(width: 474, height: 474))
+        let placement = BlendPlacement(family: .small, slot: BlendSlot(column: 1, row: 1), profileID: "1179x2556",
+                                       screenshotSize: PixelSize(width: 1179, height: 2556))
+        try store.saveBlend(placement, crop: crop)
+        XCTAssertEqual(store.blendPlacements()[.small]?.slot, BlendSlot(column: 1, row: 1))
+        XCTAssertNil(store.blendPlacements()[.medium])
+        let loaded = try XCTUnwrap(store.blendImage(.small))
+        XCTAssertEqual(loaded.width, 474)
+        XCTAssertNil(store.blendImage(.medium))
+        store.removeBlend(.small)
+        XCTAssertNil(store.blendImage(.small))
+        XCTAssertTrue(store.blendPlacements().isEmpty)
+    }
+
+    private static func image(width: Int, height: Int) -> CGImage? {
+        let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        ctx?.setFillColor(CGColor(red: 0.3, green: 0.5, blue: 0.9, alpha: 1))
+        ctx?.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return ctx?.makeImage()
+    }
+}

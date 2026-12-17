@@ -23,6 +23,15 @@ struct SettingsView: View {
                     row("Accessibility", "Motion and haptics") { AccessibilitySettingsView() }
                 }
                 Section {
+                    NavigationLink {
+                        BlendSetupView()
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Seamless widget")
+                            Text("Blend the device into your wallpaper").font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("settings.seamless")
                     Text("Touch and hold your Home Screen, tap Edit → Add Widget, search “Something Stupid” and pick the small or medium size. Your device and stickers from Studio appear automatically. iOS decides when widgets refresh, so the song can lag behind by a few minutes.")
                         .font(.footnote)
                 } header: {

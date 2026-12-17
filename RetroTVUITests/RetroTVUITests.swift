@@ -108,6 +108,33 @@ final class RetroTVUITests: XCTestCase {
         app.buttons["studio.sticker.remove"].tap()
     }
 
+    func testLyricsStyleHasMotionAndSizeChoices() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["tab.studio"].waitForExistence(timeout: 8))
+        app.buttons["tab.studio"].tap()
+        app.buttons["studio.section.display"].tap()
+        let lyrics = app.buttons["Lyrics"].firstMatch
+        XCTAssertTrue(lyrics.waitForExistence(timeout: 5), "Lyrics is a screen style")
+        lyrics.tap()
+        XCTAssertTrue(app.buttons["Karaoke"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Typewriter"].firstMatch.exists)
+        XCTAssertTrue(app.buttons["Large"].firstMatch.exists)
+        app.buttons["Karaoke"].firstMatch.tap()
+        shot(app, "lyrics-style")
+    }
+
+    func testSeamlessWidgetSetupOpensFromStudio() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["tab.studio"].waitForExistence(timeout: 8))
+        app.buttons["tab.studio"].tap()
+        app.buttons["studio.preview.small"].tap()
+        XCTAssertTrue(app.buttons["studio.blend"].waitForExistence(timeout: 3))
+        app.buttons["studio.blend"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["blend.pick"].firstMatch.waitForExistence(timeout: 5))
+        shot(app, "seamless-setup")
+        app.buttons["blend.done"].tap()
+    }
+
     // MARK: - Screenshots for review (attached to the test results)
 
     /// Walks every redesigned screen and attaches a screenshot of each.

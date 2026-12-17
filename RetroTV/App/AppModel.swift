@@ -336,7 +336,7 @@ final class AppModel {
 
     var screenBuilder: ScreenStateBuilder {
         ScreenStateBuilder(isPowerOn: television.isPowerOn, channelID: customization.channelID,
-                           displayMode: customization.displayMode, myName: social.me?.displayName ?? "Me",
+                           displayMode: customization.currentLook.style == .lyrics ? .lyrics : .song, myName: social.me?.displayName ?? "Me",
                            mySnapshot: music.snapshot, needsConnection: music.needsConnection,
                            connections: social.connections, friendListening: social.friendListening,
                            lyrics: channelLyrics, artworkFileName: artwork.fileName,

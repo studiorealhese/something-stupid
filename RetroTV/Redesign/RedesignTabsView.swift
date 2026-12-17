@@ -86,8 +86,13 @@ struct MyDeviceView: View {
     var look: DeviceLook?
     var showsStickers = true
 
+    private var tick: Double {
+        let current = look ?? app.customization.look(for: skin ?? app.customization.skin)
+        return current.style == .lyrics ? 0.25 : 1
+    }
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: tick)) { context in
             let id = skin ?? app.customization.skin
             let look = look ?? app.customization.look(for: id)
             let content = app.screenContent(at: context.date)

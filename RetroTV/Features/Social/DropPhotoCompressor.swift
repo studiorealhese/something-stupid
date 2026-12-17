@@ -30,13 +30,16 @@ enum DropPhotoCompressor {
                 kCGImageSourceShouldCacheImmediately: true,
                 kCGImageSourceThumbnailMaxPixelSize: edge,
             ] as CFDictionary) else { return best }
-            for quality in [0.8, 0.7, 0.6, 0.5] {
+            // Quality never drops below 0.72 (no visible blocking); if a photo is
+            // still too big, shrink it a little instead. 1200 px and up stays
+            // sharp full-screen on an iPhone and inside every device screen.
+            for quality in [0.85, 0.78, 0.72] {
                 guard let jpeg = encode(image, quality: quality) else { continue }
                 let result = Result(jpeg: jpeg, pixelWidth: image.width, pixelHeight: image.height)
                 if best == nil || jpeg.count < best!.jpeg.count { best = result }
                 if jpeg.count <= targetBytes { return result }
             }
-            edge = Int(Double(edge) * 0.75)
+            edge = Int(Double(edge) * 0.87)
         }
         // Couldn't reach the target (very noisy photo): accept the smallest
         // version as long as storage will take it.
