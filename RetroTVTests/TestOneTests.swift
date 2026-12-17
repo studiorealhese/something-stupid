@@ -427,7 +427,7 @@ final class SharedModelTests: XCTestCase {
     func testEveryLyricsPresetHasDistinctDefaults() {
         let styles = LyricsPreset.allCases.map(LyricsStyle.defaults(for:))
         XCTAssertEqual(Set(styles).count, LyricsPreset.allCases.count)
-        XCTAssertEqual(LyricsPreset.allCases.count, 7)
+        XCTAssertEqual(LyricsPreset.allCases.count, 11)
     }
 
     func testWidgetRegionsMatchArtworkAspect() {

@@ -304,6 +304,34 @@ final class RetroTVUITests: XCTestCase {
         }
     }
 
+    /// The new lyric styles on the home TV: rolling, colour pop, neon, poster.
+    func testCaptureLyricStyles() {
+        continueAfterFailure = true
+        let app = launch(onboarding: true)
+        signUp(app)
+        XCTAssertTrue(app.buttons["drawer.0"].waitForExistence(timeout: 10))
+        let styles = [("Rolling lyrics", "60-lyrics-rolling"), ("Colour pop", "61-lyrics-colour-pop"),
+                      ("Neon", "62-lyrics-neon"), ("Poster", "63-lyrics-poster")]
+        app.buttons["home.settings"].tap()
+        let lyricsRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lyrics")).firstMatch
+        XCTAssertTrue(lyricsRow.waitForExistence(timeout: 5))
+        lyricsRow.tap()
+        for (name, file) in styles {
+            let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            var tries = 0
+            while !button.isHittable && tries < 4 { app.swipeUp(); tries += 1 }
+            XCTAssertTrue(button.exists, "\(name) style is listed")
+            button.tap()
+            pause(0.6)
+            if file == "60-lyrics-rolling" { shot(app, "59-lyrics-styles") }
+            app.buttons["home.myTV"].tap()
+            pause(3)
+            shot(app, file)
+            app.buttons["home.settings"].tap()
+            pause(0.6)
+        }
+    }
+
     /// Burn a CD: open the sealed demo CD from the drawer (case, letter,
     /// disc, TV, memories), then the shelf and the CD studio.
     func testCaptureCDScreenshots() {

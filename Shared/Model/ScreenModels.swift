@@ -75,6 +75,14 @@ struct ScreenBackground: Codable, Hashable {
 
 enum LyricsPreset: String, Codable, CaseIterable, Identifiable {
     case classicKaraoke, handwritten, vintageCaptions, minimalCentered, typewriter, softCinematic, wordHighlight
+    /// Lines scroll up like a lyrics app (in the app; the widget shows one line).
+    case rolling
+    /// Chunky words pop in, one by one, in bright colours.
+    case colorPop
+    /// Glowing sign letters.
+    case neon
+    /// Bold words stack up; the newest word is huge.
+    case poster
 
     var id: String { rawValue }
 
@@ -87,6 +95,10 @@ enum LyricsPreset: String, Codable, CaseIterable, Identifiable {
         case .typewriter: return "Typewriter"
         case .softCinematic: return "Soft cinematic"
         case .wordHighlight: return "Word highlight"
+        case .rolling: return "Rolling lyrics"
+        case .colorPop: return "Colour pop"
+        case .neon: return "Neon"
+        case .poster: return "Poster"
         }
     }
 }
@@ -185,6 +197,26 @@ struct LyricsStyle: Codable, Hashable {
         case .wordHighlight:
             s.transition = .none
             s.highlightColor = .ink
+        case .rolling:
+            s.alignment = .leading
+            s.position = .top
+            s.transition = .none
+            s.showNextLine = false
+        case .colorPop:
+            s.colorMode = .light
+            s.backgroundDim = 0.35
+            s.transition = .none
+            s.showNextLine = false
+        case .neon:
+            s.colorMode = .light
+            s.backgroundDim = 0.5
+            s.transition = .fade
+            s.showNextLine = false
+        case .poster:
+            s.alignment = .leading
+            s.size = .large
+            s.transition = .none
+            s.showNextLine = false
         }
         return s
     }

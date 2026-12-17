@@ -83,6 +83,7 @@ struct LiveScreenView: View {
                          animatesLyrics: !reduceMotion, geometry: .stage(app.customization.appearance.device)) {
                 ScreenMediaBackground(config: app.customization.screenBackground, date: context.date, reduceMotion: reduceMotion)
             }
+            .environment(\.rollingLyrics, builder.rollingLyrics(at: context.date))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: state.kind)
             .onTapGesture { openCurrentSong(state) }
         }

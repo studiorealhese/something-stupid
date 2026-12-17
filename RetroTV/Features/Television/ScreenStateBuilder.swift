@@ -157,6 +157,15 @@ struct ScreenStateBuilder {
         state.nextLyricLine = position.next
     }
 
+    /// Every synced line and the one playing, for the rolling lyrics style.
+    func rollingLyrics(at date: Date) -> RollingLyrics? {
+        guard displayMode == .lyrics, let lyrics, lyrics.isSynced,
+              let snapshot = channelSnapshot, let track = snapshot.track else { return nil }
+        let timed = lyrics.lines.filter { $0.timeMs != nil }
+        let position = LyricsEngine.position(in: lyrics, atMs: snapshot.progress(at: date), durationMs: track.durationMs)
+        return RollingLyrics(lines: timed.map(\.text), index: position.index ?? -1)
+    }
+
     /// 0…1 through the current lyric line, for word highlight and typewriter.
     func lineProgress(at date: Date) -> Double {
         guard let lyrics, let snapshot = channelSnapshot, let track = snapshot.track else { return 0 }
