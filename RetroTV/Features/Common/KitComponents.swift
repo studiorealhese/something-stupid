@@ -162,11 +162,11 @@ struct SheetCloseButton: View {
         // Hidden where the screen is a tab rather than a sheet.
         if isPresented {
             Button { dismiss() } label: {
+                // The toolbar draws the button chrome (glass on iOS 26).
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 34, height: 34)
-                    .background(Circle().fill(Theme.fill))
+                    .font(.system(size: 15, weight: .semibold))
                     .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .foregroundStyle(Theme.ink)
             .accessibilityLabel("Close")

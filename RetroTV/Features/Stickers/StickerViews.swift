@@ -347,9 +347,9 @@ struct GiftsDrawerView: View {
                     KitHeader(title: "Gifts", subtitle: "Little things from your people.")
                         .listRowBackground(Color.clear)
                 }
-                if !app.social.receivedMixtapes.isEmpty {
+                if !app.social.receivedMixtapes.filter({ !$0.isCD }).isEmpty {
                     Section("Mixtapes") {
-                        ForEach(app.social.receivedMixtapes) { tape in
+                        ForEach(app.social.receivedMixtapes.filter { !$0.isCD }) { tape in
                             NavigationLink(value: tape) { MixtapeRow(mixtape: tape, incoming: true) }
                                 .accessibilityIdentifier("gifts.mixtape.\(tape.sender.displayName)")
                         }
@@ -372,9 +372,9 @@ struct GiftsDrawerView: View {
                         }
                     }
                 }
-                if !app.social.sentMixtapes.isEmpty {
+                if !app.social.sentMixtapes.filter({ !$0.isCD }).isEmpty {
                     Section("Mixtapes you sent") {
-                        ForEach(app.social.sentMixtapes) { tape in
+                        ForEach(app.social.sentMixtapes.filter { !$0.isCD }) { tape in
                             NavigationLink(value: tape) { MixtapeRow(mixtape: tape, incoming: false) }
                         }
                     }
@@ -569,11 +569,11 @@ struct SendGiftView: View {
 /// tap apart. Nothing in it is announced before it is opened.
 struct SurpriseDrawerView: View {
     enum Compartment: String, CaseIterable, Identifiable {
-        case gifts = "CDs & gifts", letters = "Letters", stickers = "Stickers"
+        case cds = "CDs", gifts = "Gifts", letters = "Letters", stickers = "Stickers"
         var id: String { rawValue }
     }
 
-    @State private var compartment: Compartment = .gifts
+    @State private var compartment: Compartment = .cds
 
     var body: some View {
         VStack(spacing: 0) {
@@ -586,6 +586,12 @@ struct SurpriseDrawerView: View {
             .padding(.bottom, 4)
             .accessibilityIdentifier("drawer.compartment")
             switch compartment {
+            case .cds:
+                NavigationStack {
+                    CDShelfView()
+                        .navigationTitle("My CDs")
+                        .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetCloseButton() } }
+                }
             case .gifts: GiftsDrawerView()
             case .letters: LettersDrawerView()
             case .stickers: NavigationStack { StickerCollectionView() }

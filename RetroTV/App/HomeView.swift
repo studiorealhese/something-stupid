@@ -122,7 +122,7 @@ struct HomeView: View {
                 }
                 .buttonStyle(.kitSecondary)
                 .accessibilityIdentifier("home.decorate")
-                Button { router.present(.mixtape(nil)) } label: {
+                Button { router.present(.burnCD(nil)) } label: {
                     Label("Burn a CD", systemImage: "opticaldisc")
                 }
                 .buttonStyle(.kitPrimary)

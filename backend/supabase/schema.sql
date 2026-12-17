@@ -132,13 +132,16 @@ create table if not exists public.mixtapes (
   title      text not null check (char_length(title) between 1 and 40),
   dedication text not null default '' check (char_length(dedication) <= 300),
   design     jsonb not null default '{}'::jsonb check (jsonb_typeof(design) = 'object'),
-  tracks     jsonb not null check (case when jsonb_typeof(tracks) = 'array'
-                                        then jsonb_array_length(tracks) between 1 and 30 else false end),
+  tracks     jsonb not null,               -- 0…30 songs (Memory CDs may have none); see check below
   client_key text not null check (char_length(client_key) between 8 and 64),
   created_at timestamptz not null default now(),
   opened_at  timestamptz,
   unique (sender, client_key)            -- a retried send never creates a second mixtape
 );
+-- Burned CDs: a Memory CD can hold no songs. Replaces the original 1…30 check.
+alter table public.mixtapes drop constraint if exists mixtapes_tracks_check;
+alter table public.mixtapes add constraint mixtapes_tracks_check
+  check (case when jsonb_typeof(tracks) = 'array' then jsonb_array_length(tracks) between 0 and 30 else false end);
 create index if not exists mixtapes_recipient_idx on public.mixtapes (recipient, created_at desc);
 create index if not exists mixtapes_sender_idx on public.mixtapes (sender, created_at desc);
 
@@ -655,13 +658,15 @@ begin
   if v_id is null then
     if not public.is_connected(v_me, p_recipient) then raise exception 'not_connected'; end if;
     if public.is_blocked(v_me, p_recipient) then raise exception 'blocked'; end if;
-    if p_design is null or jsonb_typeof(p_design) <> 'object' or pg_column_size(p_design) > 2000
+    if p_design is null or jsonb_typeof(p_design) <> 'object' or pg_column_size(p_design) > 12000
        or p_tracks is null or jsonb_typeof(p_tracks) <> 'array' or pg_column_size(p_tracks) > 30000
        or char_length(btrim(coalesce(p_title, ''))) not between 1 and 40
        or char_length(btrim(coalesce(p_dedication, ''))) > 300 then
       raise exception 'invalid_mixtape';
     end if;
-    if jsonb_array_length(p_tracks) not between 1 and 30 then raise exception 'invalid_mixtape'; end if;
+    if jsonb_array_length(p_tracks) not between 0 and 30 then raise exception 'invalid_mixtape'; end if;
+    -- Only burned CDs (design.cdKind set) may be sent without songs.
+    if jsonb_array_length(p_tracks) = 0 and coalesce(p_design->>'cdKind', '') = '' then raise exception 'invalid_mixtape'; end if;
     insert into public.mixtapes (sender, recipient, title, dedication, design, tracks, client_key)
       values (v_me, p_recipient, btrim(p_title), btrim(coalesce(p_dedication, '')), p_design, p_tracks, p_client_key)
       on conflict (sender, client_key) do nothing

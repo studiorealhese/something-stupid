@@ -39,6 +39,7 @@ final class AppRouter {
         case compose(String?)
         case spotify
         case mixtape(String?)
+        case burnCD(String?)
 
         var id: String {
             switch self {
@@ -54,6 +55,7 @@ final class AppRouter {
             case .compose(let id): return "compose-\(id ?? "")"
             case .spotify: return "spotify"
             case .mixtape(let id): return "mixtape-\(id ?? "")"
+            case .burnCD(let id): return "burnCD-\(id ?? "")"
             }
         }
     }

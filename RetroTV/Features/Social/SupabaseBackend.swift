@@ -334,7 +334,10 @@ final class SupabaseBackend: SocialBackend {
 
     func sendMixtape(_ draft: MixtapeDraft, to recipientID: String, idempotencyKey: String) async throws -> Mixtape {
         let clean = try MixtapeRules.validate(draft)
-        let design = try JSONSerialization.jsonObject(with: JSONEncoder().encode(clean.design))
+        // Photos in memories stay on this phone (no private media storage yet).
+        var shared = clean.design
+        shared.memories = shared.memories.map { CDMemory(id: $0.id, text: $0.text, photoFileName: nil) }
+        let design = try JSONSerialization.jsonObject(with: JSONEncoder().encode(shared))
         let tracks = try JSONSerialization.jsonObject(with: JSONEncoder().encode(clean.tracks))
         let rows: [MixtapeRow] = try await rpc("send_mixtape", [
             "p_recipient": recipientID, "p_title": clean.title, "p_dedication": clean.dedication,

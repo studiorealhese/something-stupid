@@ -68,7 +68,7 @@ final class LocalDemoBackend: SocialBackend {
         state.notes = [welcome]
         state.gifts = [Gift(id: UUID().uuidString, sender: Self.alex, recipient: me, stickerID: "star",
                             message: "A demo gift from Alex.", wrapping: .box, createdAt: t, openedAt: nil)]
-        state.mixtapes = [Self.demoMixtape(to: me, at: t)]
+        state.mixtapes = [Self.demoMixtape(to: me, at: t), Self.demoCD(to: me, at: t)]
         persist()
         return me
     }
@@ -268,6 +268,24 @@ final class LocalDemoBackend: SocialBackend {
 
     // MARK: Mixtapes
 
+    /// A demo Memory CD from Alex, sealed in the drawer.
+    static func demoCD(to me: Profile, at date: Date) -> Mixtape {
+        var design = MixtapeDesign()
+        design.format = .cd
+        design.cdKind = .memory
+        design.finish = .holographic
+        design.shellColor = TVColor(hex: 0xF6C9D4)
+        design.labelColor = TVColor(hex: 0x111111)
+        design.stickerIDs = ["star"]
+        design.letter = "I burned you a CD like it's 2003. Put it in your TV. (This is a demo CD; real ones come from your friends.)"
+        design.memories = [CDMemory(id: "demo-memory-1", text: "the night we got lost and found the best noodles"),
+                           CDMemory(id: "demo-memory-2", text: "you singing in the car with all the windows down"),
+                           CDMemory(id: "demo-memory-3", text: "more of those, please")]
+        return Mixtape(id: "demo-cd-\(UUID().uuidString)", sender: alex, recipient: me, title: "us, so far",
+                       dedication: "", design: design, tracks: Array(DemoCatalog.tracks.prefix(2)).map { MixtapeTrack($0) },
+                       createdAt: date.addingTimeInterval(-60), openedAt: nil)
+    }
+
     static func demoMixtape(to me: Profile, at date: Date) -> Mixtape {
         var design = MixtapeDesign()
         design.shellColor = TVColor(hex: 0xDDDDDD)
@@ -298,7 +316,7 @@ final class LocalDemoBackend: SocialBackend {
         let me = try requireMe()
         if state.mixtapes == nil {
             // Accounts made before mixtapes existed get the demo one too.
-            state.mixtapes = [Self.demoMixtape(to: me, at: now())]
+            state.mixtapes = [Self.demoMixtape(to: me, at: now()), Self.demoCD(to: me, at: now())]
             persist()
         }
         return state.mixtapes ?? []

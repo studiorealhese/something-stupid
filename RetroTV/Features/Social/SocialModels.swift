@@ -207,16 +207,168 @@ struct MixtapeTrack: Codable, Hashable, Identifiable {
     }
 }
 
-/// How the cassette or CD looks. Black and white by default.
+/// The four kinds of burned CD.
+enum CDKind: String, Codable, CaseIterable, Identifiable {
+    case single, mixtape, memory, original
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .single: return "Single"
+        case .mixtape: return "Mixtape"
+        case .memory: return "Memory CD"
+        case .original: return "Original CD"
+        }
+    }
+
+    var blurb: String {
+        switch self {
+        case .single: return "One song that says it"
+        case .mixtape: return "A playlist or songs you pick"
+        case .memory: return "Memories, a letter and song dedications"
+        case .original: return "Your own song or voice recording"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .single: return "music.note"
+        case .mixtape: return "music.note.list"
+        case .memory: return "heart.text.square"
+        case .original: return "mic"
+        }
+    }
+
+    var coverAssetName: String { "cd_cover_\(rawValue)" }
+    /// Original audio needs private media storage and licensing checks: not built yet.
+    var isAvailable: Bool { self != .original }
+}
+
+/// Disc surface. Neutral finishes come from the CD pack; holographic and
+/// glitter add an effect on top of silver.
+enum CDFinish: String, Codable, CaseIterable, Identifiable {
+    case chrome, silver, white, black, clear, holographic, glitter
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .chrome: return "Chrome"
+        case .silver: return "Silver"
+        case .white: return "Printable white"
+        case .black: return "Black"
+        case .clear: return "Transparent"
+        case .holographic: return "Holographic"
+        case .glitter: return "Glitter"
+        }
+    }
+
+    var assetName: String {
+        switch self {
+        case .holographic, .glitter: return "cd_finish_silver"
+        default: return "cd_finish_\(rawValue)"
+        }
+    }
+
+    /// Light finishes get dark handwriting.
+    var isDark: Bool { self == .black }
+}
+
+/// The jewel case plastic.
+enum CDCaseStyle: String, Codable, CaseIterable, Identifiable {
+    case clear, smoke, frost, black
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .clear: return "Clear"
+        case .smoke: return "Smoke"
+        case .frost: return "Frost"
+        case .black: return "Black"
+        }
+    }
+}
+
+/// One written memory on a Memory CD. Photos stay on the sender's phone in
+/// this version (private media storage is not set up yet).
+struct CDMemory: Codable, Hashable, Identifiable {
+    var id: String = UUID().uuidString
+    var text: String
+    /// Local photo (sender's device only; never uploaded).
+    var photoFileName: String?
+
+    init(id: String = UUID().uuidString, text: String, photoFileName: String? = nil) {
+        self.id = id; self.text = text; self.photoFileName = photoFileName
+    }
+}
+
+/// How the cassette or CD looks. Black and white by default; colours come
+/// only from what the sender picks.
 struct MixtapeDesign: Codable, Hashable {
     var format: MixtapeFormat = .cassette
+    /// Cassette shell / CD disc tint.
     var shellColor: TVColor = TVColor(hex: 0x2A2A2A)
+    /// Cassette label / CD handwriting ink.
     var labelColor: TVColor = TVColor(hex: 0xFFFFFF)
     /// Up to three catalogue stickers stuck on the case.
     var stickerIDs: [String] = []
 
+    // Burned CDs (nil kind: a cassette or an older CD mixtape).
+    var cdKind: CDKind?
+    var finish: CDFinish = .chrome
+    var caseStyle: CDCaseStyle = .clear
+    /// Title written by hand on the disc (otherwise printed).
+    var handwritten: Bool = true
+    /// Letter folded inside the case.
+    var letter: String = ""
+    /// An existing Spotify playlist (Mixtape CDs).
+    var playlistURL: String?
+    var memories: [CDMemory] = []
+
     static let maxStickers = 3
     static let colorPresets: [TVColor] = ([0xFFFFFF, 0xDDDDDD, 0xA8A8A8, 0x555555, 0x2A2A2A, 0x111111] as [UInt32]).map { TVColor(hex: $0) }
+    /// Disc tints: none (white = the finish as it is) plus soft colours.
+    static let discTints: [TVColor] = ([0xFFFFFF, 0xF6C9D4, 0xF9E3A6, 0xC8E6C9, 0xBFD7F2, 0xD9C8F0, 0xA8A8A8] as [UInt32]).map { TVColor(hex: $0) }
+
+    var isCD: Bool { cdKind != nil || format == .cd }
+
+    init() {}
+
+    enum CodingKeys: String, CodingKey {
+        case format, shellColor, labelColor, stickerIDs, cdKind, finish, caseStyle, handwritten, letter, playlistURL, memories
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        format = (try? c.decodeIfPresent(MixtapeFormat.self, forKey: .format)) ?? .cassette
+        shellColor = (try? c.decodeIfPresent(TVColor.self, forKey: .shellColor)) ?? TVColor(hex: 0x2A2A2A)
+        labelColor = (try? c.decodeIfPresent(TVColor.self, forKey: .labelColor)) ?? TVColor(hex: 0xFFFFFF)
+        stickerIDs = (try? c.decodeIfPresent([String].self, forKey: .stickerIDs)) ?? []
+        cdKind = try? c.decodeIfPresent(CDKind.self, forKey: .cdKind)
+        finish = (try? c.decodeIfPresent(CDFinish.self, forKey: .finish)) ?? .chrome
+        caseStyle = (try? c.decodeIfPresent(CDCaseStyle.self, forKey: .caseStyle)) ?? .clear
+        handwritten = (try? c.decodeIfPresent(Bool.self, forKey: .handwritten)) ?? true
+        letter = (try? c.decodeIfPresent(String.self, forKey: .letter)) ?? ""
+        playlistURL = try? c.decodeIfPresent(String.self, forKey: .playlistURL)
+        memories = (try? c.decodeIfPresent([CDMemory].self, forKey: .memories)) ?? []
+    }
+
+    /// The Spotify playlist ID in a pasted link or URI, if it is one.
+    static func playlistID(from text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        var candidate: Substring?
+        if text.hasPrefix("spotify:playlist:") {
+            candidate = text.dropFirst("spotify:playlist:".count)
+        } else if let url = URL(string: text), let host = url.host?.lowercased(), host == "open.spotify.com" || host == "spotify.com" || host.hasSuffix(".spotify.com") {
+            let parts = url.path.split(separator: "/")
+            if let i = parts.firstIndex(of: "playlist"), i + 1 < parts.count { candidate = parts[i + 1] }
+        }
+        guard let id = candidate, id.count == 22, id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
+        return String(id)
+    }
+
+    /// Opens the linked playlist in Spotify.
+    var playlistOpenURL: URL? {
+        Self.playlistID(from: playlistURL).flatMap { URL(string: "https://open.spotify.com/playlist/\($0)") }
+    }
 }
 
 /// What the sender composes.
@@ -247,6 +399,9 @@ enum MixtapeRules {
     static let maxTitle = 40
     static let maxDedication = 300
     static let maxTracks = 30
+    static let maxLetter = 1000
+    static let maxMemories = 12
+    static let maxMemoryText = 280
 
     /// Trims, removes duplicate songs and unknown stickers, and checks limits.
     static func validate(_ draft: MixtapeDraft) throws -> MixtapeDraft {
@@ -260,8 +415,45 @@ enum MixtapeRules {
         }
         var seen = Set<String>()
         clean.tracks = draft.tracks.filter { seen.insert($0.id).inserted }
-        guard !clean.tracks.isEmpty else { throw SocialError.invalidMixtape("Add at least one song.") }
         guard clean.tracks.count <= maxTracks else { throw SocialError.invalidMixtape("A mixtape holds up to \(maxTracks) songs.") }
+        clean.design.letter = draft.design.letter.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard clean.design.letter.count <= maxLetter else {
+            throw SocialError.invalidMixtape("Letters can be up to \(maxLetter) characters.")
+        }
+        clean.design.memories = draft.design.memories
+            .map { CDMemory(id: $0.id, text: $0.text.trimmingCharacters(in: .whitespacesAndNewlines), photoFileName: $0.photoFileName) }
+            .filter { !$0.text.isEmpty || $0.photoFileName != nil }
+        guard clean.design.memories.count <= maxMemories,
+              clean.design.memories.allSatisfy({ $0.text.count <= maxMemoryText }) else {
+            throw SocialError.invalidMixtape("A Memory CD holds up to \(maxMemories) memories of \(maxMemoryText) characters.")
+        }
+        switch draft.design.cdKind {
+        case nil:
+            guard !clean.tracks.isEmpty else { throw SocialError.invalidMixtape("Add at least one song.") }
+            clean.design.playlistURL = nil
+        case .single:
+            guard clean.tracks.count == 1 else { throw SocialError.invalidMixtape("A single holds exactly one song.") }
+            clean.design.playlistURL = nil
+            clean.design.format = .cd
+        case .mixtape:
+            let playlist = MixtapeDesign.playlistID(from: draft.design.playlistURL)
+            if let raw = draft.design.playlistURL, !raw.trimmingCharacters(in: .whitespaces).isEmpty, playlist == nil {
+                throw SocialError.invalidMixtape("That doesn't look like a Spotify playlist link.")
+            }
+            guard playlist != nil || !clean.tracks.isEmpty else {
+                throw SocialError.invalidMixtape("Add songs or paste a Spotify playlist link.")
+            }
+            clean.design.playlistURL = playlist.map { "https://open.spotify.com/playlist/\($0)" }
+            clean.design.format = .cd
+        case .memory:
+            guard !clean.design.memories.isEmpty || !clean.design.letter.isEmpty else {
+                throw SocialError.invalidMixtape("Write a memory or a letter for your Memory CD.")
+            }
+            clean.design.playlistURL = nil
+            clean.design.format = .cd
+        case .original:
+            throw SocialError.invalidMixtape("Original CDs are coming soon.")
+        }
         var stickers: [String] = []
         for id in draft.design.stickerIDs where !stickers.contains(id) {
             if let def = StickerDefinition.find(id), !def.isPremium { stickers.append(id) }

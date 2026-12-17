@@ -385,11 +385,16 @@ final class MixtapeBackendTests: XCTestCase {
 
     func testDemoAccountReceivesAWrappedMixtape() async throws {
         let backend = try await signedIn()
-        let tapes = try await backend.mixtapes()
+        let all = try await backend.mixtapes()
+        let tapes = all.filter { !$0.isCD }
         XCTAssertEqual(tapes.count, 1)
         XCTAssertEqual(tapes.first?.sender.id, LocalDemoBackend.jules.id)
         XCTAssertFalse(tapes.first?.isOpened ?? true)
-        XCTAssertTrue(tapes.first?.tracks.allSatisfy(\.isDemo) ?? false, "demo mixtapes never pretend to be real songs")
+        XCTAssertTrue(all.allSatisfy { $0.tracks.allSatisfy(\.isDemo) }, "demo mixtapes never pretend to be real songs")
+        let cds = all.filter(\.isCD)
+        XCTAssertEqual(cds.count, 1, "a sealed demo CD waits in the drawer")
+        XCTAssertEqual(cds.first?.design.cdKind, .memory)
+        XCTAssertFalse(cds.first?.isOpened ?? true)
     }
 
     func testSendIsIdempotentAndOnlyToFriends() async throws {

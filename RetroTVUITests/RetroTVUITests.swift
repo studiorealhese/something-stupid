@@ -106,6 +106,9 @@ final class RetroTVUITests: XCTestCase {
         let drawer = app.buttons["drawer.0"]
         XCTAssertTrue(drawer.waitForExistence(timeout: 10))
         drawer.tap()
+        let giftsTab = app.buttons["Gifts"]
+        XCTAssertTrue(giftsTab.waitForExistence(timeout: 5))
+        giftsTab.tap()
         let gift = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "From Alex")).firstMatch
         XCTAssertTrue(gift.waitForExistence(timeout: 5))
         gift.tap()
@@ -243,6 +246,9 @@ final class RetroTVUITests: XCTestCase {
         pause(1)
 
         app.buttons["drawer.0"].tap()
+        let giftsTab = app.buttons["Gifts"]
+        XCTAssertTrue(giftsTab.waitForExistence(timeout: 5))
+        giftsTab.tap()
         let make = app.buttons["gifts.makeMixtape"]
         XCTAssertTrue(make.waitForExistence(timeout: 5))
         pause(0.8)
@@ -295,6 +301,91 @@ final class RetroTVUITests: XCTestCase {
             send.tap()
             pause(2)
             shot(app, "32-mixtape-sent")
+        }
+    }
+
+    /// Burn a CD: open the sealed demo CD from the drawer (case, letter,
+    /// disc, TV, memories), then the shelf and the CD studio.
+    func testCaptureCDScreenshots() {
+        continueAfterFailure = true
+        let app = launch(onboarding: true)
+        signUp(app)
+        XCTAssertTrue(app.buttons["drawer.0"].waitForExistence(timeout: 10))
+        app.buttons["drawer.0"].tap()
+
+        let sealed = app.buttons["shelf.cd.Alex"]
+        XCTAssertTrue(sealed.waitForExistence(timeout: 5), "the demo CD waits on the shelf")
+        pause(0.8)
+        shot(app, "40-drawer-cds-sealed")
+        sealed.tap()
+
+        XCTAssertTrue(app.buttons["cd.openCaseButton"].waitForExistence(timeout: 5))
+        pause(1.2)
+        shot(app, "41-cd-case")
+        app.buttons["cd.openCaseButton"].tap()
+        XCTAssertTrue(app.buttons["cd.takeDisc"].waitForExistence(timeout: 5))
+        pause(1)
+        shot(app, "42-cd-open-case")
+        if app.buttons["cd.openNote"].exists {
+            app.buttons["cd.openNote"].tap()
+            let close = app.buttons["cd.letterClose"]
+            if close.waitForExistence(timeout: 5) {
+                pause(0.8)
+                shot(app, "43-cd-letter")
+                close.tap()
+                pause(0.6)
+            }
+        }
+        app.buttons["cd.takeDisc"].tap()
+        XCTAssertTrue(app.buttons["cd.insert"].waitForExistence(timeout: 5))
+        pause(0.8)
+        shot(app, "44-cd-disc")
+        app.buttons["cd.insert"].tap()
+        XCTAssertTrue(app.buttons["cd.playMemories"].waitForExistence(timeout: 5))
+        pause(1)
+        shot(app, "45-cd-in-tv")
+        app.buttons["cd.playMemories"].tap()
+        if app.buttons["memories.done"].waitForExistence(timeout: 5) {
+            pause(2.5)
+            shot(app, "46-memories-playing")
+            app.buttons["memories.done"].tap()
+            pause(0.6)
+        }
+        app.buttons["cd.keep"].tap()
+        pause(1)
+        shot(app, "47-shelf-after")
+        closeSheet(app)
+        pause(1)
+
+        app.buttons["home.burnCD"].tap()
+        XCTAssertTrue(app.buttons["cd.kind.memory"].waitForExistence(timeout: 5))
+        pause(0.8)
+        shot(app, "48-burn-choose-kind")
+        app.buttons["cd.kind.memory"].tap()
+        let title = app.textFields["cd.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("summer \u{2019}26")
+        let memory = app.textFields["cd.memoryField"]
+        if memory.waitForExistence(timeout: 3) {
+            memory.tap()
+            memory.typeText("the rooftop, the fireworks")
+            app.buttons["cd.addMemory"].tap()
+        }
+        app.buttons["cd.finish.holographic"].tap()
+        pause(0.8)
+        shot(app, "49-burn-studio")
+        app.buttons["cd.previewToggle"].buttons["Disc"].tap()
+        pause(0.6)
+        shot(app, "50-burn-disc")
+        app.swipeUp()
+        pause(0.6)
+        shot(app, "51-burn-studio-more")
+        if app.buttons["cd.preview"].isEnabled {
+            app.buttons["cd.preview"].tap()
+            pause(1.4)
+            shot(app, "52-burn-preview")
+            if app.buttons["cd.close"].waitForExistence(timeout: 3) { app.buttons["cd.close"].tap() }
         }
     }
 

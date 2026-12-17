@@ -61,6 +61,8 @@ struct RootView: View {
             NavigationStack { SpotifyConnectView() }
         case .mixtape(let recipient):
             MixtapeComposerView(initialRecipientID: recipient)
+        case .burnCD(let recipient):
+            CDStudioView(initialRecipientID: recipient)
         }
     }
 }

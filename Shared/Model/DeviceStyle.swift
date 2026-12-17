@@ -191,7 +191,7 @@ struct DeviceGeometry: Equatable {
         let region = a.insetBy(dx: -pad, dy: -pad).intersection(canvas)
         return DeviceGeometry(device: device, variant: variant, artRect: art, screenRect: screen,
                               drawerRect: drawer, nativeDrawerRect: nativeDrawer, knobRect: knob,
-                              rasterWidgetRegion: variant == .widget ? region : nil)
+                              rasterWidgetRegion: region)
     }
 
     /// Aspect-fits `size` into `box`, centred.
