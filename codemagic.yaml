@@ -92,6 +92,26 @@ workflows:
       - name: Zip test result bundle
         script: |
           cd build && zip -qry RetroTV-xcresult.zip RetroTV.xcresult || true
+      - name: Build the app for simulators (Appetize / TestMu upload)
+        script: |
+          # Universal (Apple silicon + Intel) simulator build, unsigned. Zip it and
+          # upload the zip to a browser simulator such as Appetize.io.
+          xcodebuild \
+            -project RetroTV.xcodeproj \
+            -scheme RetroTV \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/sim \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build | xcpretty || echo "Simulator app build failed (tests are unaffected)."
+          APP=build/sim/Build/Products/Debug-iphonesimulator/RetroTV.app
+          if [ -d "$APP" ]; then
+            (cd "$(dirname "$APP")" && zip -qry "$CM_BUILD_DIR/build/RetroTV-simulator.zip" RetroTV.app)
+            lipo -info "$APP/RetroTV" || true
+            ls -la build/RetroTV-simulator.zip
+          fi
       - name: Fail the build if any test failed
         script: |
           if [ "${TESTS_FAILED:-0}" = "1" ]; then echo "Some tests failed: see the test report and screenshots."; exit 1; fi
@@ -100,6 +120,7 @@ workflows:
       - build/screenshots.zip
       - build/screenshots/*.png
       - build/RetroTV-xcresult.zip
+      - build/RetroTV-simulator.zip
       - /tmp/xcodebuild_logs/*.log
 
   ios-testflight:
