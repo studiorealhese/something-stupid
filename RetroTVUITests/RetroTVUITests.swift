@@ -63,10 +63,9 @@ final class RetroTVUITests: XCTestCase {
         XCTAssertTrue(accept.waitForExistence(timeout: 8))
         accept.tap()
 
-        // Tap to skip the animation if it's still running.
-        let animation = app.descendants(matching: .any)["drop.animation"]
-        if animation.waitForExistence(timeout: 1) { animation.tap() }
-        XCTAssertTrue(app.descendants(matching: .any)["drop.viewer"].waitForExistence(timeout: 6))
+        // The opening animation plays to the end by itself (tapping to skip it
+        // raced with it finishing), then the contents appear.
+        XCTAssertTrue(app.descendants(matching: .any)["drop.viewer"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.descendants(matching: .any)["drop.message"].waitForExistence(timeout: 3))
         app.buttons["drop.close"].tap()
     }
@@ -125,6 +124,10 @@ final class RetroTVUITests: XCTestCase {
                       "offset shows +0.2 s, got \(app.staticTexts["studio.lyricsOffset.value"].label)")
         app.buttons["studio.lyricsOffset.reset"].tap()
         shot(app, "lyrics-languages")
+        // A short drag so the Arabic and Hebrew samples are on screen.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
+        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.66)))
+        shot(app, "lyrics-languages-rtl")
         app.swipeUp()
         shot(app, "lyrics-languages-scrolled")
         app.swipeDown()

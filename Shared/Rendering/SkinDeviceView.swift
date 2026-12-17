@@ -173,6 +173,7 @@ struct DeviceScreenView: View {
     @ViewBuilder
     private var songView: some View {
         ZStack(alignment: .topTrailing) {
+            Group {
             switch look.style {
             case .song: titleStack(alignment: .center, titleScale: 0.13)
             case .artwork: artworkLayout
@@ -182,6 +183,9 @@ struct DeviceScreenView: View {
             case .terminal: terminalLayout
             case .lyrics: lyricsLayout
             }
+            }
+            // The "same song" badge is wide; keep the title below it, not under it.
+            .padding(.top, content.sharedWith == nil ? 0 : base * 0.17)
             badges
         }
     }
@@ -273,6 +277,9 @@ struct DeviceScreenView: View {
                     .background(Capsule().fill(ink.opacity(0.14)))
             }
         }
+        // Clear of rounded screen corners (CRTs curve a lot at the top right).
+        .padding(.top, base * 0.03)
+        .padding(.trailing, base * 0.07)
         .foregroundStyle(onPhotoInk)
     }
 
