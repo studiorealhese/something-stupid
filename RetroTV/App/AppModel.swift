@@ -16,6 +16,8 @@ final class AppModel {
     let customization: CustomizationModel
     let music: MusicModel
     let social: SocialModel
+    /// On-device Drop bookkeeping (discovered Drops, gifted stickers).
+    let drops: DropKeeper
 
     private(set) var artworkImage: CGImage?
     private(set) var channelLyrics: Lyrics?
@@ -63,6 +65,7 @@ final class AppModel {
         customization = CustomizationModel(store: fileStore)
         music = MusicModel(defaults: defaults)
         social = SocialModel(backend: backend, defaults: defaults, fileStore: fileStore)
+        drops = DropKeeper(defaults: defaults)
         widgetSync = WidgetSync(store: widgetStore)
         artwork = ArtworkCache(store: widgetStore)
         hasOnboarded = defaults.bool(forKey: "app.hasOnboarded")
@@ -394,6 +397,12 @@ final class AppModel {
         state.unreadNotes = social.unreadNotes.count
         state.unopenedGifts = social.unopenedSurprises
         state.device = customization.appearance.device
+        state.skin = customization.skin
+        state.look = customization.currentLook
+        state.content = screenContent(at: now)
+        // No counts on the widget: Drops are a surprise until checked.
+        state.unreadNotes = 0
+        state.unopenedGifts = 0
         if let ping = widgetPing, Date.now.timeIntervalSince(ping) < 120 { state.diagnosticPing = ping }
         widgetSync.write(state)
     }

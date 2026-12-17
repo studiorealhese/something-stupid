@@ -292,6 +292,16 @@ final class SocialModel {
         return tape
     }
 
+    /// Fetches Drops (mixtapes/CDs) and reports failure, so "Check Drop" can
+    /// tell an empty inbox from a network problem.
+    func refreshDrops() async throws {
+        guard me != nil else { throw SocialError.notSignedIn }
+        let tapes = try await backend.mixtapes()
+        mixtapes = tapes
+        isOffline = false
+        onChange?()
+    }
+
     func open(_ mixtape: Mixtape) async throws -> Mixtape {
         let opened = try await backend.openMixtape(mixtape.id)
         if let index = mixtapes.firstIndex(where: { $0.id == mixtape.id }) { mixtapes[index] = opened }

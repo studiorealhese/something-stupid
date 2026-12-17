@@ -11,7 +11,7 @@ struct RootView: View {
         ZStack {
             Theme.paper.ignoresSafeArea()
             if app.hasOnboarded {
-                MainTabsView()
+                RedesignTabsView()
             } else {
                 OnboardingView()
                     .transition(.opacity)

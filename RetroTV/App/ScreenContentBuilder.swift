@@ -1,0 +1,29 @@
+import Foundation
+
+extension AppModel {
+    /// What my device's screen shows now, in the redesign's terms. Built on
+    /// the existing `ScreenStateBuilder` (Spotify, demo songs, freshness and
+    /// Same Frequency rules stay exactly as before).
+    func screenContent(at date: Date = .now) -> ScreenContent {
+        let state = screenBuilder.state(at: date)
+        let snapshot = music.snapshot
+        switch state.kind {
+        case .connect:
+            return .connect
+        case .off, .idle:
+            var idle = ScreenContent.idle
+            if music.isSpotifyConnected, snapshot?.track != nil, snapshot?.isPlaying == false { idle.title = "Paused" }
+            return idle
+        case .song, .together:
+            var content = ScreenContent(kind: .song, title: state.title, subtitle: state.subtitle,
+                                        isPlaying: snapshot?.isPlaying ?? false, isSimulated: state.isSimulated,
+                                        artworkFileName: state.artworkFileName,
+                                        capturedAt: snapshot?.capturedAt ?? date)
+            if state.kind == .together || state.sharedListening != nil,
+               let id = sameFrequency.confirmedFriendIDs.first, let friend = social.friend(id) {
+                content.sharedWith = friend.displayName
+            }
+            return content
+        }
+    }
+}

@@ -16,6 +16,10 @@ final class CustomizationModel {
         var classicBackground = ClassicBackground()
         /// "me" or a friend's user ID.
         var channelID: String = CustomizationModel.myChannel
+        /// The redesign's device (nil: saved before it existed, migrate).
+        var skin: DeviceSkinID?
+        /// One look per device, keyed by `DeviceSkinID.rawValue`.
+        var looks: [String: DeviceLook] = [:]
 
         init() {}
 
@@ -28,6 +32,8 @@ final class CustomizationModel {
             widgetMode = (try? c.decode(WidgetMode.self, forKey: .widgetMode)) ?? .floating
             classicBackground = (try? c.decode(ClassicBackground.self, forKey: .classicBackground)) ?? ClassicBackground()
             channelID = (try? c.decode(String.self, forKey: .channelID)) ?? CustomizationModel.myChannel
+            skin = try? c.decodeIfPresent(DeviceSkinID.self, forKey: .skin)
+            looks = (try? c.decodeIfPresent([String: DeviceLook].self, forKey: .looks)) ?? [:]
         }
     }
 
@@ -40,6 +46,10 @@ final class CustomizationModel {
     var widgetMode: WidgetMode { didSet { changed(snapshot: false) } }
     var classicBackground: ClassicBackground { didSet { changed(snapshot: false) } }
     var channelID: String { didSet { changed(snapshot: false) } }
+    /// The device on Home and in the widget.
+    var skin: DeviceSkinID { didSet { changed(snapshot: false) } }
+    /// Per-device looks; a device without one uses its starter look.
+    var looks: [String: DeviceLook] { didSet { changed(snapshot: false) } }
 
     /// `true` when the TV body / stickers changed and the widget snapshots must be re-rendered.
     @ObservationIgnored var onChange: ((_ needsSnapshot: Bool) -> Void)?
@@ -56,6 +66,8 @@ final class CustomizationModel {
         widgetMode = doc.widgetMode
         classicBackground = doc.classicBackground
         channelID = doc.channelID
+        skin = doc.skin ?? DeviceSkinID(migrating: doc.appearance.device)
+        looks = doc.looks
         isLoading = false
     }
 
@@ -69,6 +81,8 @@ final class CustomizationModel {
         doc.widgetMode = widgetMode
         doc.classicBackground = classicBackground
         doc.channelID = channelID
+        doc.skin = skin
+        doc.looks = looks
         store.save(doc, key: "customization")
         onChange?(snapshot)
     }
@@ -166,4 +180,66 @@ struct AccessoryDefinition: Identifiable, Hashable {
         .init(id: "star_figure", name: "Star friend", defaultCenter: CGPoint(x: 140, y: 230), defaultSize: 190),
         .init(id: "ribbon", name: "Ribbon", defaultCenter: CGPoint(x: 600, y: 175), defaultSize: 170),
     ]
+}
+
+// MARK: - Redesign: devices and looks
+
+extension CustomizationModel {
+    func look(for id: DeviceSkinID) -> DeviceLook {
+        looks[id.rawValue] ?? DeviceLook.starter(for: id)
+    }
+
+    /// The look of the current device. Setting it saves and refreshes the widget.
+    var currentLook: DeviceLook {
+        get { look(for: skin) }
+        set { looks[skin.rawValue] = newValue }
+    }
+
+    var currentSkin: DeviceSkin { skin.skin }
+
+    /// Adds a sticker in a free-ish spot on the shell (not over the screen).
+    @discardableResult
+    func addPlacedSticker(_ stickerID: String) -> PlacedSticker? {
+        var look = currentLook
+        guard look.stickers.count < DeviceLook.maxStickers else { return nil }
+        let spots: [(Double, Double)] = [(0.12, 0.12), (0.88, 0.14), (0.14, 0.88), (0.86, 0.86), (0.5, 0.92), (0.92, 0.5), (0.08, 0.5)]
+        let spot = spots[look.stickers.count % spots.count]
+        let top = (look.stickers.map(\.z).max() ?? 0) + 1
+        let sticker = PlacedSticker(stickerID: stickerID, x: spot.0, y: spot.1,
+                                    size: currentSkin.family == .wide ? 0.13 : 0.22, rotation: Double.random(in: -12...12), z: top)
+        look.stickers.append(sticker)
+        currentLook = look
+        return sticker
+    }
+
+    func updatePlacedSticker(_ sticker: PlacedSticker) {
+        var look = currentLook
+        guard let i = look.stickers.firstIndex(where: { $0.id == sticker.id }) else { return }
+        var s = sticker
+        s.x = min(max(s.x, 0), 1)
+        s.y = min(max(s.y, 0), 1)
+        s.size = min(max(s.size, PlacedSticker.minSize), PlacedSticker.maxSize)
+        look.stickers[i] = s
+        currentLook = look
+    }
+
+    func removePlacedSticker(_ id: UUID) {
+        var look = currentLook
+        look.stickers.removeAll { $0.id == id }
+        currentLook = look
+    }
+
+    /// Moves a sticker one step forward (+1) or back (-1) in the stack.
+    func restackPlacedSticker(_ id: UUID, by step: Int) {
+        var look = currentLook
+        var ordered = look.stickers.sorted { $0.z < $1.z }
+        guard let i = ordered.firstIndex(where: { $0.id == id }) else { return }
+        let j = min(max(i + step, 0), ordered.count - 1)
+        guard i != j else { return }
+        let moved = ordered.remove(at: i)
+        ordered.insert(moved, at: j)
+        for k in ordered.indices { ordered[k].z = Double(k) }
+        look.stickers = ordered
+        currentLook = look
+    }
 }

@@ -1,4 +1,3 @@
-import AppIntents
 import SwiftUI
 import WidgetKit
 
@@ -9,223 +8,177 @@ struct RetroTVWidgetBundle: WidgetBundle {
     }
 }
 
-// MARK: - Configuration (long-press the widget → Edit Widget)
-
-enum TVWidgetAppearance: String, AppEnum {
-    case app, floating, classic
-
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Appearance"
-    static var caseDisplayRepresentations: [TVWidgetAppearance: DisplayRepresentation] = [
-        .app: "Same as in the app",
-        .floating: "Floating",
-        .classic: "Classic",
-    ]
-}
-
-struct TVWidgetIntent: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Television"
-    static var description = IntentDescription("Choose how the TV sits on your Home Screen.")
-
-    @Parameter(title: "Appearance", default: .app)
-    var appearance: TVWidgetAppearance
-
-    init() {}
-}
-
+/// The user's device on the Home Screen. The device art fills the widget
+/// (square devices in the small widget, wide devices in the medium one) and
+/// is never stretched. The widget shows the last song the app saw; WidgetKit
+/// decides when it refreshes, so it never claims to be live.
 struct RetroTVWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: DeepLink.widgetKind, intent: TVWidgetIntent.self, provider: RetroTVProvider()) { entry in
-            RetroTVWidgetView(entry: entry)
+        StaticConfiguration(kind: DeepLink.widgetKind, provider: DeviceWidgetProvider()) { entry in
+            DeviceWidgetView(entry: entry)
         }
         .configurationDisplayName("Something Stupid")
-        .description("Your little TV: floating on the wallpaper or in a classic frame.")
-        .supportedFamilies([.systemSmall, .systemLarge])
+        .description("Your device, showing what you're listening to.")
+        .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
     }
 }
 
 // MARK: - Timeline
 
-struct RetroTVEntry: TimelineEntry {
+struct DeviceWidgetEntry: TimelineEntry {
     let date: Date
-    let size: TVWidgetSize
-    let mode: WidgetMode
-    let config: WidgetPlacementConfig?
-    let wallpaper: CGImage?
-    let classic: ClassicBackground
-    let classicPhoto: CGImage?
-    let artwork: WidgetTVArtwork?
+    let skin: DeviceSkinID
+    let look: DeviceLook
+    let content: ScreenContent
+    let artwork: CGImage?
+    let photo: CGImage?
+    let ping: Date?
+
+    static let placeholder = DeviceWidgetEntry(date: .now, skin: .crtSilver, look: DeviceLook.starter(for: .crtSilver),
+                                               content: ScreenContent(kind: .song, title: "Something Stupid", subtitle: "your music here"),
+                                               artwork: nil, photo: nil, ping: nil)
 }
 
-struct RetroTVProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> RetroTVEntry {
-        RetroTVEntry(date: .now, size: Self.size(for: context.family), mode: .classic, config: nil, wallpaper: nil,
-                     classic: ClassicBackground(), classicPhoto: nil, artwork: nil)
+struct DeviceWidgetProvider: TimelineProvider {
+    /// A song reading older than this is shown as "last played", not as now.
+    static let staleAfter: TimeInterval = 20 * 60
+
+    func placeholder(in context: Context) -> DeviceWidgetEntry { .placeholder }
+
+    func getSnapshot(in context: Context, completion: @escaping (DeviceWidgetEntry) -> Void) {
+        completion(context.isPreview ? .placeholder : (entries(from: .now).first ?? .placeholder))
     }
 
-    func snapshot(for configuration: TVWidgetIntent, in context: Context) async -> RetroTVEntry {
-        if context.isPreview { return placeholder(in: context) }
-        return WidgetTimelineBuilder(context: context, appearance: configuration.appearance).entries(from: .now, limit: 1).first
-            ?? placeholder(in: context)
+    func getTimeline(in context: Context, completion: @escaping (Timeline<DeviceWidgetEntry>) -> Void) {
+        let store = SharedWidgetStore.live()
+        let state = store.loadWidgetState()
+        WidgetDiagnostics.recordBuild(.init(builtAt: .now, family: context.family == .systemMedium ? "medium" : "small",
+                                            stateUpdatedAt: state?.updatedAt, ping: state?.diagnosticPing), in: store)
+        let list = entries(from: .now, store: store, state: state)
+        // Ask again after the last change we scheduled, at most hourly.
+        let next = min(max((list.last?.date ?? .now).addingTimeInterval(60), Date.now.addingTimeInterval(10 * 60)),
+                       Date.now.addingTimeInterval(60 * 60))
+        completion(Timeline(entries: list.isEmpty ? [.placeholder] : list, policy: .after(next)))
     }
 
-    func timeline(for configuration: TVWidgetIntent, in context: Context) async -> Timeline<RetroTVEntry> {
-        let builder = WidgetTimelineBuilder(context: context, appearance: configuration.appearance)
-        WidgetDiagnostics.recordBuild(.init(builtAt: .now, family: builder.size.rawValue, stateUpdatedAt: builder.state?.updatedAt,
-                                            ping: builder.state?.diagnosticPing), in: builder.store)
-        let entries = builder.entries(from: .now, limit: 40)
-        let next = builder.nextReload(after: entries.last?.date ?? .now)
-        return Timeline(entries: entries.isEmpty ? [placeholder(in: context)] : entries, policy: .after(next))
-    }
+    func entries(from start: Date, store: SharedWidgetStore = .live(), state: WidgetState? = nil) -> [DeviceWidgetEntry] {
+        guard let state = state ?? store.loadWidgetState() else { return [.placeholder] }
+        let skin = state.skin ?? state.device.map { DeviceSkinID(migrating: $0) } ?? .crtSilver
+        let look = state.look ?? DeviceLook.starter(for: skin)
+        let content = state.content ?? .idle
+        let artwork = store.mediaImage(content.artworkFileName, maxPixelSize: 360)
+        let photo = store.mediaImage(look.photoFileName, maxPixelSize: 900)
+        let ping = state.diagnosticPing.flatMap { start.timeIntervalSince($0) < 300 ? $0 : nil }
 
-    static func size(for family: WidgetFamily) -> TVWidgetSize {
-        family == .systemLarge ? .large : .small
-    }
-}
-
-/// Turns the app's `WidgetState` into timeline entries: one per lyric line and
-/// photo change. WidgetKit decides when entries actually render, so lyrics are
-/// best-effort and the TV never claims to be live.
-struct WidgetTimelineBuilder {
-    let size: TVWidgetSize
-    let mode: WidgetMode
-    let state: WidgetState?
-    let store: SharedWidgetStore
-    let maxPixel: Int
-
-    static let photoInterval: TimeInterval = 15 * 60
-
-    init(context: TimelineProviderContext, appearance: TVWidgetAppearance) {
-        size = RetroTVProvider.size(for: context.family)
-        store = SharedWidgetStore.live()
-        state = store.loadWidgetState()
-        switch appearance {
-        case .app: mode = state?.mode ?? .floating
-        case .floating: mode = .floating
-        case .classic: mode = .classic
-        }
-        maxPixel = max(Int(max(context.displaySize.width, context.displaySize.height) * 3), 600)
-    }
-
-    func entries(from start: Date, limit: Int) -> [RetroTVEntry] {
-        let config = mode == .floating ? store.config(for: size) : nil
-        let wallpaper = config != nil ? store.background(for: size, maxPixelSize: maxPixel) : nil
-        let classic = state?.classicBackground ?? ClassicBackground()
-        let classicPhoto = mode == .classic && classic.kind == .photo ? store.mediaImage(classic.photoFileName, maxPixelSize: maxPixel) : nil
-
-        guard let state else {
-            return [RetroTVEntry(date: start, size: size, mode: mode, config: config, wallpaper: wallpaper,
-                                 classic: classic, classicPhoto: classicPhoto, artwork: nil)]
+        func entry(_ date: Date, _ content: ScreenContent) -> DeviceWidgetEntry {
+            DeviceWidgetEntry(date: date, skin: skin, look: look, content: content, artwork: artwork, photo: photo, ping: ping)
         }
 
-        let body = store.snapshot(.body, size: size, maxPixelSize: maxPixel)
-        let decor = store.snapshot(.decor, size: size, maxPixelSize: maxPixel)
-        let album = store.mediaImage(state.screen.artworkFileName, maxPixelSize: 300)
-        let photos = Array(screenImageNames(state).prefix(6))
-        let photoImages = photos.map { store.mediaImage($0, maxPixelSize: 800) }
-
-        var result: [RetroTVEntry] = []
-        for date in entryDates(state: state, from: start, limit: limit) {
-            var art = WidgetTVArtwork(device: state.device ?? .studio, body: body, decor: decor, screen: screenState(state, at: date),
-                                      screenBackground: state.screenBackground, screenColor: state.appearanceScreenColor,
-                                      lyricsStyle: state.lyricsStyle, screenImage: nil, albumArt: album,
-                                      unreadNotes: state.unreadNotes, unopenedGifts: state.unopenedGifts,
-                                      ping: state.diagnosticPing.flatMap { date.timeIntervalSince($0) < 300 ? $0 : nil })
-            if !photoImages.isEmpty {
-                let slot = Int(date.timeIntervalSince1970 / Self.photoInterval)
-                art.screenImage = photoImages[slot % photoImages.count]
-            }
-            result.append(RetroTVEntry(date: date, size: size, mode: mode, config: config, wallpaper: wallpaper,
-                                       classic: classic, classicPhoto: classicPhoto, artwork: art))
+        var result = [entry(start, Self.content(content, at: start, endsAt: state.playbackEndsAt))]
+        // One more entry when the song should be over, so the widget doesn't
+        // keep claiming it.
+        if content.kind == .song, let end = state.playbackEndsAt, end > start {
+            result.append(entry(end, Self.content(content, at: end, endsAt: end)))
         }
-        return result
+        let staleAt = content.capturedAt.addingTimeInterval(Self.staleAfter)
+        if content.kind == .song, staleAt > start, staleAt < (result.last?.date ?? start).addingTimeInterval(3600) {
+            result.append(entry(staleAt, Self.content(content, at: staleAt, endsAt: state.playbackEndsAt)))
+        }
+        return result.sorted { $0.date < $1.date }
     }
 
-    func nextReload(after last: Date) -> Date {
-        // Ask again after the last scheduled change, but at least hourly.
-        min(max(last.addingTimeInterval(60), Date.now.addingTimeInterval(5 * 60)), Date.now.addingTimeInterval(60 * 60))
-    }
-
-    private func screenImageNames(_ state: WidgetState) -> [String] {
-        switch state.screenBackground.kind {
-        case .photos: return state.screenBackground.photos.compactMap { $0.renderedFileName }
-        case .video: return [state.screenBackground.video?.renderedFileName].compactMap { $0 }
-        case .plain, .pattern: return []
-        }
-    }
-
-    private func entryDates(state: WidgetState, from start: Date, limit: Int) -> [Date] {
-        var dates: Set<Date> = [start]
-        if state.screen.displayMode == .lyrics {
-            for line in state.lyricSchedule where line.date > start { dates.insert(line.date) }
-        }
-        if let end = state.playbackEndsAt, end > start { dates.insert(end) }
-        if screenImageNames(state).count > 1 {
-            var t = (start.timeIntervalSince1970 / Self.photoInterval).rounded(.up) * Self.photoInterval
-            for _ in 0..<8 {
-                dates.insert(Date(timeIntervalSince1970: t))
-                t += Self.photoInterval
-            }
-        }
-        return Array(dates.sorted().prefix(limit))
-    }
-
-    /// The screen at `date`: the scheduled lyric line, or idle once the song should have ended.
-    func screenState(_ state: WidgetState, at date: Date) -> ScreenState {
-        var screen = state.screen
-        guard screen.kind == .song || screen.kind == .together else { return screen }
-        if let end = state.playbackEndsAt, date >= end {
-            var idle = ScreenState.noSignal
-            idle.subtitle = "Open the app to tune in"
-            idle.isSimulated = screen.isSimulated
-            return idle
-        }
-        if screen.displayMode == .lyrics, let current = state.lyricSchedule.last(where: { $0.date <= date }) {
-            screen.lyricLine = current.line
-            screen.nextLyricLine = current.next
-        }
-        return screen
+    /// Neutral wording once a reading may be out of date.
+    static func content(_ content: ScreenContent, at date: Date, endsAt: Date?) -> ScreenContent {
+        guard content.kind == .song else { return content }
+        let ended = endsAt.map { date >= $0 } ?? false
+        let stale = date.timeIntervalSince(content.capturedAt) > staleAfter
+        guard ended || stale else { return content }
+        var last = content
+        last.kind = .idle
+        last.title = "Last played"
+        last.subtitle = content.title
+        last.isPlaying = false
+        last.sharedWith = nil
+        return last
     }
 }
 
 // MARK: - View
 
-struct RetroTVWidgetView: View {
-    let entry: RetroTVEntry
-    @Environment(\.widgetRenderingMode) private var renderingMode
+struct DeviceWidgetView: View {
+    let entry: DeviceWidgetEntry
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let skin = entry.skin.skin
         Group {
-            switch entry.mode {
-            case .floating:
-                if let config = entry.config {
-                    WidgetFaceView(config: config, artwork: entry.artwork)
-                } else {
-                    WidgetFaceView(size: entry.size, artwork: entry.artwork)
+            if family == .systemMedium && skin.family == .square {
+                // A square device beside the song in big type.
+                HStack(spacing: 12) {
+                    device(skin)
+                    sideText
                 }
-            case .classic:
-                WidgetFaceView(size: entry.size, tvScale: entry.size == .small ? 0.84 : 0.9, artwork: entry.artwork)
+                .padding(.trailing, 14)
+            } else {
+                device(skin)
+                    .padding(skin.family == .wide && family == .systemSmall ? 6 : 0)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottomTrailing) {
+            if let ping = entry.ping {
+                Text(ping, style: .time)
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .padding(3).background(.black).foregroundStyle(.white)
             }
         }
         .containerBackground(for: .widget) {
-            // Removed by iOS in tinted / clear / StandBy styles: the TV then
-            // floats on the real wallpaper, recoloured by the system.
-            if renderingMode == .fullColor {
-                switch entry.mode {
-                case .floating: WidgetWallpaperView(image: entry.wallpaper)
-                case .classic: ClassicBackgroundView(background: entry.classic, photo: entry.classicPhoto)
-                }
-            } else {
-                Color.clear
-            }
+            colorScheme == .dark ? Color.black : Color.white
         }
         .widgetURL(DeepLink.television.url)
+    }
+
+    private func device(_ skin: DeviceSkin) -> some View {
+        DeviceArtView(skin: skin, stickers: entry.look.stickers) { index, size in
+            DeviceScreenView(content: entry.content, look: entry.look, index: index, size: size,
+                             artwork: entry.artwork, photo: entry.photo)
+        }
+    }
+
+    private var sideText: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            switch entry.content.kind {
+            case .song:
+                Text(entry.content.title).font(.system(size: 17, weight: .heavy, design: .rounded)).lineLimit(2)
+                Text(entry.content.subtitle).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1).opacity(0.6)
+                if let name = entry.content.sharedWith {
+                    Text("♪ same song · \(name)").font(.system(size: 11, weight: .bold, design: .rounded)).padding(.top, 2)
+                }
+            case .connect:
+                Text("Connect Spotify").font(.system(size: 16, weight: .heavy, design: .rounded))
+                Text("Open the app").font(.system(size: 12, weight: .semibold, design: .rounded)).opacity(0.6)
+            case .idle, .message:
+                Text(entry.content.title).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(2)
+                if !entry.content.subtitle.isEmpty {
+                    Text(entry.content.subtitle).font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(2).opacity(0.6)
+                }
+            }
+        }
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
 #Preview(as: .systemSmall) {
     RetroTVWidget()
 } timeline: {
-    RetroTVEntry(date: .now, size: .small, mode: .classic, config: nil, wallpaper: nil,
-                 classic: ClassicBackground(), classicPhoto: nil, artwork: WidgetTVArtwork())
+    DeviceWidgetEntry.placeholder
+}
+
+#Preview(as: .systemMedium) {
+    RetroTVWidget()
+} timeline: {
+    DeviceWidgetEntry.placeholder
 }

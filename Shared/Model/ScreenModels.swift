@@ -389,4 +389,12 @@ struct WidgetState: Codable, Hashable {
     /// Device on the stage (nil: written by an older app, layered TV).
     var device: DeviceID?
     var updatedAt: Date = .now
+
+    // Redesign (all optional so older files still decode).
+    /// The chosen device of the 14-device collection.
+    var skin: DeviceSkinID?
+    /// The chosen device's look (stickers, screen style, colours, font).
+    var look: DeviceLook?
+    /// What the screen shows, with the time Spotify reported it.
+    var content: ScreenContent?
 }

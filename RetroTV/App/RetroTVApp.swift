@@ -26,6 +26,18 @@ struct RetroTVApp: App {
 /// App-level navigation: one main screen and a stack of sheets.
 @Observable
 final class AppRouter {
+    /// The four main destinations of the redesign.
+    enum MainTab: String, CaseIterable, Identifiable {
+        case home, studio, friends, drops
+        var id: String { rawValue }
+    }
+
+    var tab: MainTab = .home
+    /// Set by Home's "Check Drop": the Drops tab starts a check when it appears.
+    var pendingDropCheck = false
+    /// Recipient preselected when "Send a Drop" is tapped on a friend.
+    var dropRecipient: String?
+
     enum Sheet: Identifiable, Equatable {
         case settings
         case widgetSetup

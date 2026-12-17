@@ -323,6 +323,18 @@ struct MixtapeDesign: Codable, Hashable {
     var playlistURL: String?
     var memories: [CDMemory] = []
 
+    // Universal Drops (redesign). nil `dropVersion`: an older CD or mixtape.
+    /// 1 for a Drop made by the redesigned composer.
+    var dropVersion: Int?
+    /// Collectible stickers given with the Drop (`StickerCatalog` IDs).
+    var giftStickers: [String] = []
+    /// How the message looks on the recipient's screen.
+    var dropPalette: ScreenPalette?
+    var dropFont: ScreenFont?
+
+    var isDrop: Bool { dropVersion != nil }
+    static let maxGiftStickers = 5
+
     static let maxStickers = 3
     static let colorPresets: [TVColor] = ([0xFFFFFF, 0xDDDDDD, 0xA8A8A8, 0x555555, 0x2A2A2A, 0x111111] as [UInt32]).map { TVColor(hex: $0) }
     /// Disc tints: none (white = the finish as it is) plus soft colours.
@@ -334,6 +346,7 @@ struct MixtapeDesign: Codable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case format, shellColor, labelColor, stickerIDs, cdKind, finish, caseStyle, handwritten, letter, playlistURL, memories
+        case dropVersion, giftStickers, dropPalette, dropFont
     }
 
     init(from decoder: Decoder) throws {
@@ -349,6 +362,10 @@ struct MixtapeDesign: Codable, Hashable {
         letter = (try? c.decodeIfPresent(String.self, forKey: .letter)) ?? ""
         playlistURL = try? c.decodeIfPresent(String.self, forKey: .playlistURL)
         memories = (try? c.decodeIfPresent([CDMemory].self, forKey: .memories)) ?? []
+        dropVersion = try? c.decodeIfPresent(Int.self, forKey: .dropVersion)
+        giftStickers = (try? c.decodeIfPresent([String].self, forKey: .giftStickers)) ?? []
+        dropPalette = try? c.decodeIfPresent(ScreenPalette.self, forKey: .dropPalette)
+        dropFont = try? c.decodeIfPresent(ScreenFont.self, forKey: .dropFont)
     }
 
     /// The Spotify playlist ID in a pasted link or URI, if it is one.
@@ -427,6 +444,7 @@ enum MixtapeRules {
               clean.design.memories.allSatisfy({ $0.text.count <= maxMemoryText }) else {
             throw SocialError.invalidMixtape("A Memory CD holds up to \(maxMemories) memories of \(maxMemoryText) characters.")
         }
+        if draft.design.isDrop { return try validateDrop(draft, clean: clean) }
         switch draft.design.cdKind {
         case nil:
             guard !clean.tracks.isEmpty else { throw SocialError.invalidMixtape("Add at least one song.") }
@@ -461,6 +479,49 @@ enum MixtapeRules {
         clean.design.stickerIDs = Array(stickers.prefix(MixtapeDesign.maxStickers))
         return clean
     }
+
+    /// A universal Drop: any mix of message, one song / several songs OR a
+    /// playlist, and collectible stickers, but never empty. `cdKind` is set
+    /// so the server accepts a Drop without songs and older app versions
+    /// still open it as a CD.
+    static func validateDrop(_ draft: MixtapeDraft, clean input: MixtapeDraft) throws -> MixtapeDraft {
+        var clean = input
+        let playlist = MixtapeDesign.playlistID(from: draft.design.playlistURL)
+        if let raw = draft.design.playlistURL, !raw.trimmingCharacters(in: .whitespaces).isEmpty, playlist == nil {
+            throw SocialError.invalidMixtape("That doesn't look like a Spotify playlist link.")
+        }
+        clean.design.playlistURL = playlist.map { "https://open.spotify.com/playlist/\($0)" }
+        if playlist != nil { clean.tracks = [] }
+        var gifts: [String] = []
+        for id in draft.design.giftStickers where StickerCatalog.all.contains(id) && !gifts.contains(id) { gifts.append(id) }
+        guard gifts.count <= MixtapeDesign.maxGiftStickers else {
+            throw SocialError.invalidMixtape("A Drop holds up to \(MixtapeDesign.maxGiftStickers) stickers.")
+        }
+        clean.design.giftStickers = gifts
+        guard playlist != nil || !clean.tracks.isEmpty || !clean.design.letter.isEmpty || !gifts.isEmpty else {
+            throw SocialError.invalidMixtape("Add a song, a playlist, a message or a sticker.")
+        }
+        clean.design.dropVersion = 1
+        clean.design.format = .cd
+        clean.design.stickerIDs = []
+        if playlist != nil {
+            clean.design.cdKind = .mixtape
+        } else if clean.tracks.count == 1 {
+            clean.design.cdKind = .single
+        } else if clean.tracks.isEmpty {
+            clean.design.cdKind = .memory
+        } else {
+            clean.design.cdKind = .mixtape
+        }
+        return clean
+    }
+}
+
+extension Mixtape {
+    /// True when opening it should offer to play music.
+    var hasMusic: Bool { design.playlistOpenURL != nil || !spotifyTracks.isEmpty }
+    /// True when it has demo songs only (not on Spotify).
+    var hasDemoMusicOnly: Bool { design.playlistOpenURL == nil && spotifyTracks.isEmpty && !tracks.isEmpty }
 }
 
 enum SocialError: Error, LocalizedError, Equatable {
@@ -563,5 +624,14 @@ enum SocialRules {
 
     static func validateGiftMessage(_ message: String) -> String {
         String(message.trimmingCharacters(in: .whitespacesAndNewlines).prefix(140))
+    }
+}
+
+extension Mixtape {
+    /// The words shown on the screen: a Drop's message, or an older gift's
+    /// letter / dedication.
+    var dropMessage: String {
+        let letter = design.letter.trimmingCharacters(in: .whitespacesAndNewlines)
+        return letter.isEmpty ? dedication.trimmingCharacters(in: .whitespacesAndNewlines) : letter
     }
 }

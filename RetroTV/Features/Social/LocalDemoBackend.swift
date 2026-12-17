@@ -68,7 +68,7 @@ final class LocalDemoBackend: SocialBackend {
         state.notes = [welcome]
         state.gifts = [Gift(id: UUID().uuidString, sender: Self.alex, recipient: me, stickerID: "star",
                             message: "A demo gift from Alex.", wrapping: .box, createdAt: t, openedAt: nil)]
-        state.mixtapes = [Self.demoMixtape(to: me, at: t), Self.demoCD(to: me, at: t)]
+        state.mixtapes = [Self.demoDrop(to: me, at: t), Self.demoMixtape(to: me, at: t), Self.demoCD(to: me, at: t)]
         persist()
         return me
     }
@@ -286,6 +286,22 @@ final class LocalDemoBackend: SocialBackend {
                        createdAt: date.addingTimeInterval(-60), openedAt: nil)
     }
 
+    /// A demo Drop from Jules: a message, a song and two stickers to keep.
+    static func demoDrop(to me: Profile, at date: Date) -> Mixtape {
+        var draft = MixtapeDraft()
+        draft.title = "A Drop from Jules"
+        draft.design.dropVersion = 1
+        draft.design.letter = "found this and thought of you. (A demo Drop; real ones come from your friends.)"
+        draft.design.giftStickers = ["frog_heart", "chrome_star"].filter { StickerCatalog.all.contains($0) }
+        draft.design.dropPalette = .bubblegum
+        draft.design.dropFont = .handwritten
+        draft.tracks = [MixtapeTrack(DemoCatalog.tracks[0])]
+        let clean = (try? MixtapeRules.validate(draft)) ?? draft
+        return Mixtape(id: "demo-drop-\(UUID().uuidString)", sender: jules, recipient: me, title: clean.title,
+                       dedication: "", design: clean.design, tracks: clean.tracks,
+                       createdAt: date.addingTimeInterval(-120), openedAt: nil)
+    }
+
     static func demoMixtape(to me: Profile, at date: Date) -> Mixtape {
         var design = MixtapeDesign()
         design.shellColor = TVColor(hex: 0xDDDDDD)
@@ -316,7 +332,7 @@ final class LocalDemoBackend: SocialBackend {
         let me = try requireMe()
         if state.mixtapes == nil {
             // Accounts made before mixtapes existed get the demo one too.
-            state.mixtapes = [Self.demoMixtape(to: me, at: now()), Self.demoCD(to: me, at: now())]
+            state.mixtapes = [Self.demoDrop(to: me, at: now()), Self.demoMixtape(to: me, at: now()), Self.demoCD(to: me, at: now())]
             persist()
         }
         return state.mixtapes ?? []
