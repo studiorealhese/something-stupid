@@ -42,6 +42,8 @@ final class BlendSetupModel {
                 return
             }
             shot = loaded
+            originalShot = nil
+            photoFix = .none
             assessment = check
             profile = suggested
             nudgeX = 0; nudgeY = 0
@@ -49,6 +51,53 @@ final class BlendSetupModel {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    // MARK: Icons in the way: rebuild from the wallpaper photo (original matcher)
+
+    enum PhotoFix: Equatable { case none, matching, matched, failed(String) }
+    var photoFix: PhotoFix = .none
+    /// The user's own screenshot while `shot` holds the icon-free rebuild.
+    private var originalShot: LoadedScreenshot?
+
+    /// Lines the original wallpaper photo up with the screenshot (the original
+    /// setup's `WallpaperMatcher`) and, when it fits confidently, replaces the
+    /// screenshot with an icon-free rebuild of the Home Screen.
+    func useWallpaperPhoto(_ data: Data) async {
+        guard let base = originalShot ?? shot else { return }
+        let wallpaper: LoadedScreenshot
+        do { wallpaper = try ScreenshotProcessor.load(data: data) } catch {
+            photoFix = .failed("That photo couldn't be read. Try choosing it again.")
+            return
+        }
+        photoFix = .matching
+        let size = base.pixelSize
+        let inputs = SendableImages(base: base.image, wallpaper: wallpaper.image)
+        let rebuilt: CGImage? = await Task.detached(priority: .userInitiated) { () -> SendableImages? in
+            guard let match = WallpaperMatcher.match(screenshot: inputs.base, wallpaper: inputs.wallpaper),
+                  match.isConfident,
+                  let image = WallpaperMatcher.renderHomeScreen(wallpaper: inputs.wallpaper, match: match, size: size,
+                                                                colorSpace: inputs.base.colorSpace) else { return nil }
+            return SendableImages(base: image, wallpaper: inputs.wallpaper)
+        }.value?.base
+        guard let rebuilt else {
+            photoFix = .failed("That photo doesn't line up with the wallpaper in your screenshot. Choose the exact photo you set as your wallpaper, or clear the spot and screenshot again.")
+            return
+        }
+        if originalShot == nil { originalShot = base }
+        labels = [] // rebuilt from the photo: no icons
+        isDetecting = false
+        shot = LoadedScreenshot(image: rebuilt, pixelSize: size, sourceOrientation: .up)
+        photoFix = .matched
+    }
+
+    func undoWallpaperPhoto() {
+        if let original = originalShot {
+            shot = original
+            detect(original.image)
+        }
+        originalShot = nil
+        photoFix = .none
     }
 
     private func detect(_ image: CGImage) {
@@ -109,6 +158,7 @@ final class BlendSetupModel {
 struct BlendSetupView: View {
     @State private var model = BlendSetupModel()
     @State private var item: PhotosPickerItem?
+    @State private var wallpaperItem: PhotosPickerItem?
     @State private var didSave = false
 
     var body: some View {
@@ -214,6 +264,7 @@ struct BlendSetupView: View {
                     .accessibilityIdentifier("blend.preview")
             }
             ForEach(model.warnings, id: \.self) { Text("⚠︎ " + $0).font(Y2K.body(13)) }
+            wallpaperPhotoRow
             if let error = model.error { Text(error).font(Y2K.body(14)).foregroundStyle(.red) }
             Button(didSave ? "Saved ✓" : "Use for \(model.family.displayName) widget") {
                 didSave = model.save()
@@ -280,5 +331,42 @@ struct BlendSetupView: View {
             didSave = false
         }
         .buttonStyle(.y2kChip)
+    }
+}
+
+extension BlendSetupView {
+    /// Icons in the spot? Rebuild an icon-free Home Screen from the wallpaper
+    /// photo itself (the original setup's wallpaper matching).
+    @ViewBuilder
+    var wallpaperPhotoRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            switch model.photoFix {
+            case .none:
+                Text("Icons in the way? Choose the photo you set as your wallpaper and the icons are removed.")
+                    .font(Y2K.body(13)).foregroundStyle(Y2K.soft)
+                PhotosPicker(selection: $wallpaperItem, matching: .images) { Text("Use my wallpaper photo") }
+                    .buttonStyle(.y2kOutline)
+                    .accessibilityIdentifier("blend.wallpaperPhoto")
+            case .matching:
+                HStack { ProgressView(); Text("Lining up your wallpaper…").font(Y2K.body(13)) }
+            case .matched:
+                HStack {
+                    Text("✓ Icons removed using your wallpaper photo").font(Y2K.body(13))
+                    Spacer()
+                    Button("Undo") { model.undoWallpaperPhoto() }.buttonStyle(.y2kChip)
+                }
+            case .failed(let message):
+                Text(message).font(Y2K.body(13)).foregroundStyle(.red)
+                PhotosPicker(selection: $wallpaperItem, matching: .images) { Text("Try another photo") }
+                    .buttonStyle(.y2kOutline)
+            }
+        }
+        .onChange(of: wallpaperItem) { _, new in
+            guard let new else { return }
+            Task {
+                if let data = try? await new.loadTransferable(type: Data.self) { await model.useWallpaperPhoto(data) }
+                wallpaperItem = nil
+            }
+        }
     }
 }

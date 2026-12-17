@@ -367,7 +367,7 @@ final class WidgetSetupModel {
 }
 
 /// CGImage is immutable, so handing it to a background task is safe.
-private struct SendableImages: @unchecked Sendable {
+struct SendableImages: @unchecked Sendable {
     let base: CGImage
     let wallpaper: CGImage
 }
