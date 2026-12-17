@@ -1,0 +1,130 @@
+# Compile + unit/UI tests on a GitHub macOS runner (free for public repos).
+# Codemagic stays the TestFlight pipeline (codemagic.yaml, tag v*).
+# No secrets are used: the build is unsigned and runs in the Simulator.
+name: iOS build & test
+
+on:
+  push:
+    branches: [main, ui-redesign]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Generate project (XcodeGen) and resolve packages
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+          xcodebuild -resolvePackageDependencies -project RetroTV.xcodeproj -scheme RetroTV
+          cat RetroTV.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved || true
+
+      - name: Pick an iPhone simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)["devices"]
+          def version(key):
+              m = re.search(r"\.iOS-(\d+(?:-\d+)*)$", key)
+              return [int(x) for x in m.group(1).split("-")] if m else None
+          for runtime in sorted([k for k in data if version(k)], key=version, reverse=True):
+              phones = [d for d in data[runtime] if d["name"].startswith("iPhone") and d.get("isAvailable", True)]
+              if phones:
+                  print(phones[-1]["udid"]); break
+          ')
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$UDID"
+
+      # Compile errors fail here, clearly separated from test failures.
+      - name: Compile app, widget and tests
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build-for-testing \
+            -project RetroTV.xcodeproj -scheme RetroTV \
+            -destination "id=$SIM_UDID" \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/compile.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)|\*\* " || true
+          grep -q "TEST BUILD SUCCEEDED" build/compile.log || { echo "::error::Compile failed"; grep -E "error:" build/compile.log | sort -u | head -80; exit 1; }
+
+      - name: Unit tests
+        id: unit
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project RetroTV.xcodeproj -scheme RetroTV \
+            -destination "id=$SIM_UDID" -derivedDataPath build/dd \
+            -only-testing:RetroTVTests \
+            -resultBundlePath build/Unit.xcresult 2>&1 | tail -60
+
+      - name: UI tests
+        id: ui
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building \
+            -project RetroTV.xcodeproj -scheme RetroTV \
+            -destination "id=$SIM_UDID" -derivedDataPath build/dd \
+            -only-testing:RetroTVUITests \
+            -resultBundlePath build/UI.xcresult 2>&1 | tail -60
+
+      - name: Summarise failures and export screenshots
+        if: always()
+        run: |
+          mkdir -p build/screenshots
+          for b in Unit UI; do
+            [ -d "build/$b.xcresult" ] || continue
+            echo "## $b tests" >> "$GITHUB_STEP_SUMMARY"
+            xcrun xcresulttool get test-results summary --path "build/$b.xcresult" --format json > "build/$b-summary.json" 2>/dev/null || true
+            python3 - "$b" >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
+          import json, sys
+          name = sys.argv[1]
+          s = json.load(open(f"build/{name}-summary.json"))
+          print(f"- result: {s.get('result')} · passed {s.get('passedTests')} · failed {s.get('failedTests')} · skipped {s.get('skippedTests')}")
+          for f in s.get("testFailures", []):
+              print(f"- ❌ `{f.get('testIdentifierString') or f.get('testName')}`: {f.get('failureText','').strip()[:400]}")
+          PY
+            xcrun xcresulttool export attachments --path "build/$b.xcresult" --output-path "build/raw-$b" >/dev/null 2>&1 || true
+            [ -f "build/raw-$b/manifest.json" ] && python3 - "$b" <<'PY' || true
+          import json, os, shutil, sys
+          b = sys.argv[1]; raw = f"build/raw-{b}"
+          for test in json.load(open(os.path.join(raw, "manifest.json"))):
+              for a in test.get("attachments", []):
+                  name = a.get("suggestedHumanReadableName") or a["exportedFileName"]
+                  base = name.split("_0_")[0] if "_0_" in name else os.path.splitext(name)[0]
+                  ext = os.path.splitext(a["exportedFileName"])[1] or ".png"
+                  shutil.copy(os.path.join(raw, a["exportedFileName"]), os.path.join("build/screenshots", base + ext))
+          PY
+          done
+          ls build/screenshots | head -100
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results
+          path: |
+            build/compile.log
+            build/*-summary.json
+            build/screenshots
+          retention-days: 14
+
+      - name: Fail if any tests failed
+        if: steps.unit.outcome == 'failure' || steps.ui.outcome == 'failure'
+        run: |
+          echo "::error::unit=${{ steps.unit.outcome }} ui=${{ steps.ui.outcome }}"
+          exit 1
