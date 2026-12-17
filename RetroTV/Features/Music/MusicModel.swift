@@ -167,14 +167,17 @@ final class MusicModel {
         }
     }
 
-    /// Seconds until the next poll: 5 s while playing, 10 s otherwise. While
+    /// Seconds until the next poll: 2 s while playing, 6 s otherwise. While
     /// the Spotify app pushes live updates (App Remote) polling is only a
     /// 30 s safety net, which saves most of the Web API quota. Demo tracks
     /// need no network and refresh every second.
     var pollInterval: TimeInterval {
         guard isSpotifyConnected else { return 1 }
         if isRemoteConnected { return 30 }
-        return snapshot?.isPlaying == true ? 5 : 10
+        // Without live updates, check often while playing so a pause, skip or
+        // seek made in Spotify reaches the lyrics within ~2 s (the local clock
+        // keeps lines moving smoothly in between). Only while the app is open.
+        return snapshot?.isPlaying == true ? 2 : 6
     }
 
     /// Plays `track` from `positionMs` on the user's active Spotify device.
