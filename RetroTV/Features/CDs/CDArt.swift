@@ -59,7 +59,7 @@ struct CDDiscView: View {
     private func titleText(_ d: CGFloat) -> some View {
         Text(title)
             .font(design.handwritten
-                  ? .custom("BradleyHandITCTT-Bold", size: d * 0.075)
+                  ? .custom("Noteworthy-Bold", size: d * 0.075)
                   : .system(size: d * 0.055, weight: .heavy, design: .default))
             .foregroundStyle(ink)
             .lineLimit(2)

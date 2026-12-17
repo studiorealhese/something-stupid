@@ -138,7 +138,7 @@ struct CDStudioView: View {
                 }
                 section("Title on the disc") {
                     TextField(placeholderTitle, text: $draft.title)
-                        .font(draft.design.handwritten ? .custom("BradleyHandITCTT-Bold", size: 22) : .title3.weight(.bold))
+                        .font(draft.design.handwritten ? .custom("Noteworthy-Bold", size: 22) : .title3.weight(.bold))
                         .padding(14)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill))
                         .accessibilityIdentifier("cd.title")
@@ -159,7 +159,7 @@ struct CDStudioView: View {
                 section("Letter inside") {
                     NotePaperView(paper: .lined) {
                         TextEditor(text: $draft.design.letter)
-                            .font(.custom("BradleyHandITCTT-Bold", size: 19))
+                            .font(.custom("Noteworthy-Bold", size: 19))
                             .foregroundStyle(Color(white: TVCanvasSpec.inkGray))
                             .scrollContentBackground(.hidden)
                             .frame(minHeight: 140)
@@ -343,7 +343,7 @@ struct CDStudioView: View {
                     if let i = draft.design.memories.firstIndex(where: { $0.id == memory.id }) { draft.design.memories[i].text = value }
                 }), axis: .vertical)
                 .lineLimit(1...5)
-                .font(.custom("BradleyHandITCTT-Bold", size: 18))
+                .font(.custom("Noteworthy-Bold", size: 18))
             Button {
                 draft.design.memories.removeAll { $0.id == memory.id }
             } label: {

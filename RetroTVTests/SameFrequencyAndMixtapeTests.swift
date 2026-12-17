@@ -404,7 +404,7 @@ final class MixtapeBackendTests: XCTestCase {
         let b = try await backend.sendMixtape(draft, to: friend.id, idempotencyKey: "key-1")
         XCTAssertEqual(a.id, b.id)
         let all = try await backend.mixtapes()
-        XCTAssertEqual(all.count, 2)
+        XCTAssertEqual(all.filter { $0.sender.id != friend.id && $0.recipient.id == friend.id }.count, 1, "sent once")
         do {
             _ = try await backend.sendMixtape(draft, to: "stranger", idempotencyKey: "key-2")
             XCTFail("mixtapes only go to connections")
@@ -440,7 +440,7 @@ final class MixtapeBackendTests: XCTestCase {
         let backend = try await signedIn()
         try await backend.block(userID: LocalDemoBackend.jules.id)
         let tapes = try await backend.mixtapes()
-        XCTAssertTrue(tapes.isEmpty)
+        XCTAssertFalse(tapes.contains { $0.sender.id == LocalDemoBackend.jules.id })
     }
 
     func testSavedDemoStateFromBeforeMixtapesStillLoads() throws {

@@ -277,11 +277,11 @@ struct CDLetterView: View {
                     NotePaperView(paper: .lined) {
                         VStack(alignment: .leading, spacing: 14) {
                             Text(text)
-                                .font(.custom("BradleyHandITCTT-Bold", size: 21))
+                                .font(.custom("Noteworthy-Bold", size: 21))
                                 .foregroundStyle(Color(white: TVCanvasSpec.inkGray))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Text("— \(from)")
-                                .font(.custom("BradleyHandITCTT-Bold", size: 19))
+                                .font(.custom("Noteworthy-Bold", size: 19))
                                 .foregroundStyle(Color(white: 0.35))
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                         }
@@ -395,6 +395,12 @@ struct MemoryPresentationView: View {
                     }
                 }
                 .padding(.horizontal, 12)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(slide.text)
+                .accessibilityHint("Double-tap for the next one")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { next() }
+                .accessibilityIdentifier("memories.screen")
                 .id(index)
                 .transition(.opacity)
                 Spacer()
@@ -404,10 +410,6 @@ struct MemoryPresentationView: View {
         .contentShape(Rectangle())
         .onTapGesture { next() }
         .task(id: index) { await typeOut(slide.text) }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(slide.text)
-        .accessibilityAddTraits(.allowsDirectInteraction)
-        .accessibilityAction(named: "Next") { next() }
     }
 
     private func next() {
