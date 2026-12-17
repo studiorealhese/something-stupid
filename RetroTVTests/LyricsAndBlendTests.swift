@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 import XCTest
 @testable import RetroTV
 
@@ -111,5 +112,23 @@ final class LyricsAndBlendTests: XCTestCase {
         ctx?.setFillColor(CGColor(red: 0.3, green: 0.5, blue: 0.9, alpha: 1))
         ctx?.fill(CGRect(x: 0, y: 0, width: width, height: height))
         return ctx?.makeImage()
+    }
+}
+
+/// The widget's ~30 MB memory limit: device art is drawn from smaller copies there.
+final class WidgetArtMemoryTests: XCTestCase {
+    func testEveryDeviceFrameAndMaskHasASmallCopy() throws {
+        for skin in DeviceSkinID.allCases.map(\.skin) {
+            for name in [skin.frameAsset, skin.maskAsset] + [skin.secondaryMaskAsset].compactMap({ $0 }) {
+                let small = try XCTUnwrap(ArtImage.small(name, maxPixels: 720), "\(name) should load")
+                let longest = max(small.size.width * small.scale, small.size.height * small.scale)
+                XCTAssertLessThanOrEqual(longest, 720, name)
+                XCTAssertGreaterThan(longest, 300, name)
+            }
+        }
+    }
+
+    func testTheAppStillUsesFullSizeArt() {
+        XCTAssertNil(ArtImage.maxPixels, "only the widget extension shrinks art")
     }
 }

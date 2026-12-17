@@ -14,7 +14,7 @@ struct SkinDeviceView<Screen: View>: View {
             let size = geo.size
             ZStack(alignment: .topLeading) {
                 screens(in: size)
-                Image(skin.frameAsset)
+                ArtImage.image(skin.frameAsset)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: size.width, height: size.height)
@@ -41,9 +41,9 @@ struct SkinDeviceView<Screen: View>: View {
         .frame(width: size.width, height: size.height)
         .mask {
             ZStack {
-                Image(skin.maskAsset).resizable().luminanceToAlpha()
+                ArtImage.image(skin.maskAsset).resizable().luminanceToAlpha()
                 if let second = skin.secondaryMaskAsset {
-                    Image(second).resizable().luminanceToAlpha()
+                    ArtImage.image(second).resizable().luminanceToAlpha()
                 }
             }
             .frame(width: size.width, height: size.height)
@@ -75,7 +75,7 @@ struct CatalogStickerImage: View {
     let stickerID: String
 
     var body: some View {
-        Image(StickerCatalog.assetName(stickerID))
+        ArtImage.image(StickerCatalog.assetName(stickerID))
             .resizable()
             .interpolation(.high)
             .scaledToFit()

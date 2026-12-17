@@ -3,6 +3,13 @@ import WidgetKit
 
 @main
 struct RetroTVWidgetBundle: WidgetBundle {
+    init() {
+        // Widgets get ~30 MB of memory; full-size device art (1024 px) can
+        // exceed it and iOS then shows a blank grey tile. 720 px is sharper
+        // than a widget tile needs and about half the memory per image.
+        ArtImage.maxPixels = 720
+    }
+
     var body: some Widget {
         RetroTVWidget()
     }
@@ -75,7 +82,7 @@ struct DeviceWidgetProvider: TimelineProvider {
         let look = state.look ?? DeviceLook.starter(for: skin)
         let content = state.content ?? .idle
         let artwork = store.mediaImage(content.artworkFileName, maxPixelSize: 360)
-        let photo = store.mediaImage(look.photoFileName, maxPixelSize: 900)
+        let photo = store.mediaImage(look.photoFileName, maxPixelSize: 600)
         let ping = state.diagnosticPing.flatMap { start.timeIntervalSince($0) < 300 ? $0 : nil }
         let wallpaper = store.blendImage(family)
 
@@ -99,7 +106,7 @@ struct DeviceWidgetProvider: TimelineProvider {
             }
             result[0] = entry(start, Self.content(lyric(content, at: start), at: start, endsAt: state.playbackEndsAt))
             for item in state.lyricSchedule where item.date > start {
-                guard result.count < 60 else { break }
+                guard result.count < 24 else { break }
                 result.append(entry(item.date, Self.content(lyric(content, at: item.date), at: item.date, endsAt: state.playbackEndsAt)))
             }
         }
