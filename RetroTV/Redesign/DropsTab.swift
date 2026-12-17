@@ -353,7 +353,7 @@ struct DropBootView: View {
         TimelineView(.animation) { context in
             let t = min(max(context.date.timeIntervalSince(start) / duration, 0), 1)
             ZStack {
-                DeviceArtView(skin: skin) { index, size in
+                SkinDeviceView(skin: skin) { index, size in
                     BootScreen(animation: skin.dropAnimation, t: reduceMotion ? 1 : t, size: size, secondary: index > 0)
                 }
                 if !reduceMotion { insertedObject(t: t) }
@@ -512,7 +512,7 @@ struct DropViewer: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 12) {
                                 ForEach(drop.design.giftStickers, id: \.self) { id in
-                                    StickerImage(stickerID: id).frame(width: 64, height: 64)
+                                    CatalogStickerImage(stickerID: id).frame(width: 64, height: 64)
                                 }
                             }
                         }
@@ -547,7 +547,7 @@ struct DropViewer: View {
             }
             return ScreenContent(kind: .message, title: "✦ Stickers!", subtitle: "from \(drop.sender.displayName)")
         }()
-        return DeviceArtView(skin: skin, stickers: look.stickers) { index, size in
+        return SkinDeviceView(skin: skin, stickers: look.stickers) { index, size in
             DeviceScreenView(content: content, look: look, index: index, size: size)
         }
     }

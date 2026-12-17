@@ -106,7 +106,7 @@ struct DropComposerView: View {
                         if on { stickers.removeAll { $0 == id } }
                         else if stickers.count < MixtapeDesign.maxGiftStickers { stickers.append(id) }
                     } label: {
-                        StickerImage(stickerID: id).frame(width: 48, height: 48).padding(4)
+                        CatalogStickerImage(stickerID: id).frame(width: 48, height: 48).padding(4)
                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Y2K.ink, lineWidth: on ? 2.5 : 0))
                     }
                     .buttonStyle(.plain)

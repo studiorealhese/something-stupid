@@ -180,7 +180,7 @@ private struct EditableSticker: View {
 
     var body: some View {
         let width = sticker.size * canvas.width * scale
-        StickerImage(stickerID: sticker.stickerID)
+        CatalogStickerImage(stickerID: sticker.stickerID)
             .frame(width: width, height: width)
             .overlay {
                 if isSelected {
@@ -419,7 +419,7 @@ private struct StickerPicker: View {
                 Button {
                     if let added = app.customization.addPlacedSticker(id) { selected = added.id }
                 } label: {
-                    StickerImage(stickerID: id).frame(width: 56, height: 56).padding(4)
+                    CatalogStickerImage(stickerID: id).frame(width: 56, height: 56).padding(4)
                 }
                 .buttonStyle(.plain)
                 .disabled(app.customization.currentLook.stickers.count >= DeviceLook.maxStickers)

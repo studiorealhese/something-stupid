@@ -141,7 +141,7 @@ struct DeviceWidgetView: View {
     }
 
     private func device(_ skin: DeviceSkin) -> some View {
-        DeviceArtView(skin: skin, stickers: entry.look.stickers) { index, size in
+        SkinDeviceView(skin: skin, stickers: entry.look.stickers) { index, size in
             DeviceScreenView(content: entry.content, look: entry.look, index: index, size: size,
                              artwork: entry.artwork, photo: entry.photo)
         }

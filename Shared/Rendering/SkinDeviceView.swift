@@ -3,7 +3,7 @@ import SwiftUI
 /// Draws one device: screen content clipped by the device's screen masks,
 /// the frame overlay on top, then stickers above the shell. Always keeps the
 /// art's own aspect ratio (never stretched). Used by the app and the widget.
-struct DeviceArtView<Screen: View>: View {
+struct SkinDeviceView<Screen: View>: View {
     let skin: DeviceSkin
     var stickers: [PlacedSticker] = []
     /// Content for screen `index` (0 = main) at the given size in points.
@@ -59,7 +59,7 @@ struct StickerLayer: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(stickers.sorted { $0.z < $1.z }) { sticker in
-                StickerImage(stickerID: sticker.stickerID)
+                CatalogStickerImage(stickerID: sticker.stickerID)
                     .frame(width: sticker.size * canvas.width, height: sticker.size * canvas.width)
                     .rotationEffect(.degrees(sticker.rotation))
                     .position(x: sticker.x * canvas.width, y: sticker.y * canvas.height)
@@ -71,7 +71,7 @@ struct StickerLayer: View {
     }
 }
 
-struct StickerImage: View {
+struct CatalogStickerImage: View {
     let stickerID: String
 
     var body: some View {
