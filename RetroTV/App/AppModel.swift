@@ -175,6 +175,13 @@ final class AppModel {
     }
 
     func handle(_ url: URL) {
+        if url.scheme == SpotifyConfig.callbackScheme {
+            // The Spotify app returning after "play this gift" (App Remote).
+            // Sign-in callbacks never arrive here: ASWebAuthenticationSession
+            // catches those itself.
+            music.handleSpotifyCallback(url)
+            return
+        }
         if url.scheme == "retrotv", url.host == "invite", let code = InviteLink.code(from: url.absoluteString) {
             social.pendingInviteCode = code
             router.present(.invitation(code))
@@ -278,6 +285,28 @@ final class AppModel {
         let url = try await music.createPlaylist(name: mixtape.title, description: description, trackURIs: uris)
         defaults.set(url.absoluteString, forKey: key)
         return url
+    }
+
+    /// Plays a received CD through Spotify after the recipient taps Play.
+    /// • Single: the song.
+    /// • Mixtape with a pasted playlist link: that playlist.
+    /// • Mixtape of picked songs: a private playlist in my account when I
+    ///   allowed playlists (made once, then reused), else the songs in order.
+    func playGift(_ mixtape: Mixtape) async -> MusicModel.GiftPlayResult {
+        let kind = mixtape.design.cdKind ?? .mixtape
+        if kind == .single, let track = mixtape.spotifyTracks.first {
+            return await music.playGift(.tracks([track.uri]), fallbackURL: track.openURL)
+        }
+        if let id = MixtapeDesign.playlistID(from: mixtape.design.playlistURL) {
+            return await music.playGift(.context("spotify:playlist:\(id)"), fallbackURL: mixtape.design.playlistOpenURL)
+        }
+        let uris = mixtape.spotifyTracks.map(\.uri)
+        guard !uris.isEmpty else { return .failed("These are demo songs, so they aren't on Spotify.") }
+        if music.canCreatePlaylists, let url = try? await playlistURL(for: mixtape),
+           let id = MixtapeDesign.playlistID(from: url.absoluteString) {
+            return await music.playGift(.context("spotify:playlist:\(id)"), fallbackURL: url)
+        }
+        return await music.playGift(.tracks(uris), fallbackURL: mixtape.spotifyTracks.first?.openURL)
     }
 
     private func followStep(force: Bool) async {

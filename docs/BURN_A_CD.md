@@ -7,8 +7,8 @@ There is no badge, counter or notification: you only find it by opening the draw
 
 | CD | Contents | Plays |
 |----|----------|-------|
-| **Single** | exactly one Spotify song | opens the song in Spotify |
-| **Mixtape** | a pasted Spotify playlist link, and/or up to 30 picked songs | opens the playlist in Spotify (picked songs become a private playlist in the recipient's Spotify, as before) |
+| **Single** | exactly one Spotify song | **Play in Spotify** starts the song (see docs/SPOTIFY_INTEGRATION_REPORT.md §4) |
+| **Mixtape** | a pasted Spotify playlist link, and/or up to 30 picked songs | **Play in Spotify** starts the playlist (picked songs become a private playlist in the recipient's Spotify, as before) |
 | **Memory CD** | up to 12 written memories (≤ 280 characters each), optional photos, a letter, optional song dedications | plays as a typewriter slideshow on your TV screen, inside the app |
 | **Original CD** | — | **placeholder: "Soon"**. Needs private audio storage and a licensing check before it can be built |
 
@@ -33,7 +33,7 @@ The drawer opens on the **CDs** compartment, a glossy shelf of jewel cases. A ne
 3. You read the folded letter.
 4. You take out the disc. It spins.
 5. You put it in your TV (whichever console you use).
-6. You open it in Spotify, or play the memories.
+6. You tap **Play in Spotify** (it starts in Spotify), or play the memories.
 
 The widget is never changed by any of this.
 

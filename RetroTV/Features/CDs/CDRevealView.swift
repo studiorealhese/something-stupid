@@ -189,7 +189,7 @@ struct CDRevealView: View {
             Button {
                 Task { await openInSpotify() }
             } label: {
-                if isWorking { ProgressView().tint(Theme.paper) } else { Label("Open in Spotify", systemImage: "arrow.up.right") }
+                if isWorking { ProgressView().tint(Theme.paper) } else { Label("Play in Spotify", systemImage: "play.fill") }
             }
             .buttonStyle(.kitPrimary)
             .disabled(isWorking)
@@ -212,24 +212,26 @@ struct CDRevealView: View {
             message = "In the real gift this opens in their Spotify."
             return
         }
-        if kind == .single, let track = tape.tracks.first {
-            if let url = track.openURL { openURL(url) } else { message = "\(track.title) is a demo song, so it isn't on Spotify." }
+        if kind == .single, let track = tape.tracks.first, track.openURL == nil {
+            message = "\(track.title) is a demo song, so it isn't on Spotify."
             return
         }
-        if let url = design.playlistOpenURL {
-            openURL(url)
-            return
-        }
-        guard !tape.spotifyTracks.isEmpty else {
-            message = "These are demo songs, so they aren't on Spotify. A real CD opens as a playlist in your Spotify."
+        if design.playlistOpenURL == nil, tape.spotifyTracks.isEmpty {
+            message = "These are demo songs, so they aren't on Spotify. A real CD plays in your Spotify."
             return
         }
         isWorking = true
         defer { isWorking = false }
-        do {
-            openURL(try await app.playlistURL(for: tape))
-        } catch {
-            message = (error as? LocalizedError)?.errorDescription ?? "Spotify didn't make the playlist. Try again."
+        switch await app.playGift(tape) {
+        case .playing(let device):
+            message = "Playing in Spotify on \(device)."
+        case .handedToSpotify:
+            message = nil
+        case .openLink(let url, let note):
+            openURL(url)
+            message = note
+        case .failed(let text):
+            message = text
         }
     }
 }

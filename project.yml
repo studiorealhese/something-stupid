@@ -28,6 +28,14 @@ settings:
     # Spotify Client ID: public by design (PKCE, no client secret anywhere).
     SPOTIFY_CLIENT_ID: b57c8fdb73024e1ea34665f8f46bdefd
 
+packages:
+  # Official Spotify iOS SDK (App Remote): wakes the Spotify app to play a
+  # gift and pushes live player-state changes. Binary xcframework with
+  # device + simulator (arm64, x86_64) slices. Pinned; bump deliberately.
+  SpotifyiOS:
+    url: https://github.com/spotify/ios-sdk
+    exactVersion: 5.0.1
+
 targets:
   RetroTV:
     type: application
@@ -39,6 +47,7 @@ targets:
       - target: RetroTVWidget
         embed: true
         codeSign: true
+      - package: SpotifyiOS
     entitlements:
       path: RetroTV/Resources/RetroTV.entitlements
       properties:

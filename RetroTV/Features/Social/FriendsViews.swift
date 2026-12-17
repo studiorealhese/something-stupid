@@ -487,7 +487,17 @@ struct SpotifyConnectView: View {
                             .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                     }
                 }
-                KitNotice(text: "We ask to see what's playing, to start a song when you listen along, and to make private playlists from mixtapes you receive. Your Spotify password never touches this app, and tokens stay in the iPhone's Keychain.")
+                KitNotice(text: "We ask to see what's playing, to start a song only when you tap Play (gifts, listen along), to make private playlists from mixtapes you receive, and to get live song changes from the Spotify app on this iPhone. Music always plays in Spotify. Your Spotify password never touches this app, and tokens stay in the iPhone's Keychain.")
+                if music.isSpotifyConnected && (!music.canUseAppRemote || !music.canControlPlayback) {
+                    Button("Reconnect to allow new permissions") {
+                        Task {
+                            music.disconnect()
+                            await music.connect(using: webAuth)
+                        }
+                    }
+                    .buttonStyle(.kitSecondary)
+                    .accessibilityIdentifier("spotify.reconnect")
+                }
                 KitNotice(text: "Test version: Spotify only lets up to 5 people added by the developer use a new app. If connecting fails with \"not allowed\", ask to be added.")
             }
             .padding(20)

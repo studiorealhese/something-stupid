@@ -1,51 +1,61 @@
 # Spotify
 
-Implemented: Authorization Code with PKCE (no client secret in the app),
-custom-scheme redirect `retrotv-spotify://callback`, token refresh, tokens in
-the Keychain, `GET /v1/me/player/currently-playing` polled every 5 s while
-the app is playing (10 s when not), 429 Retry-After respected with doubling
-back-off, `QUOTA_EXCEEDED` stops polling for at least an hour instead of
-retrying, "open in Spotify" links, track search (mixtapes) and private
-playlist creation (opening a received mixtape).
-Scopes: `user-read-currently-playing user-read-playback-state
-user-modify-playback-state playlist-modify-private`. People who connected
-before a scope was added must reconnect once (the app shows a button).
+Something Stupid never plays or stores audio. Spotify plays the music; this
+app reads what is playing and, only after the user taps Play, asks Spotify to
+start a song or playlist.
 
-| Feature | Endpoint | Scope |
+## What is implemented
+
+| Piece | How | Where |
 | --- | --- | --- |
-| My channel, Same Frequency | `GET /v1/me/player/currently-playing` | user-read-currently-playing |
-| Listen along | `PUT /v1/me/player/play` (Premium) | user-modify-playback-state |
-| Mixtape song search | `GET /v1/search?type=track&limit=10` | none |
-| Open a mixtape in Spotify | `POST /v1/me/playlists`, then `POST /v1/playlists/{id}/items` | playlist-modify-private |
+| Sign-in | Authorization Code + **PKCE** in `ASWebAuthenticationSession`, redirect `retrotv-spotify://callback`. No client secret anywhere. `state` checked. | `Spotify.swift` (`SpotifyAuth`) |
+| Tokens | Keychain only. Refresh 60 s before expiry, **single-flight** (Spotify may rotate the refresh token). Refused refresh (`invalid_grant`) → "session expired, connect again". | `MusicModel.validAccessToken` |
+| Disconnect | Deletes tokens from the Keychain, drops the App Remote token, clears state. Revoke fully at spotify.com/account/apps. | `MusicModel.disconnect` |
+| Now playing (pull) | `GET /v1/me/player/currently-playing`: track, artists, album, artwork, track ID, progress, playing/paused, **context** (playlist/album URI). Every 5 s while playing, 10 s paused, foreground only. | `SpotifyAPI.currentlyPlaying` |
+| Now playing (push) | **App Remote** (Spotify iOS SDK 5.0.1) subscribes to player state while the Spotify app runs on this iPhone. Track changes arrive instantly; polling drops to a 30 s safety net. One Web API call per new song fills in artwork. | `SpotifyRemote.swift`, `MusicModel.applyRemote` |
+| Play a gift | User taps **Play in Spotify** on a CD. Order: App Remote `play` (Spotify connected) → Web API `PUT /me/player/play` on the active or best device (`GET /me/player/devices`) → App Remote `authorizeAndPlayURI` (opens Spotify and plays, works with no active device) → open the `open.spotify.com` link. | `MusicModel.playGift`, `AppModel.playGift` |
+| Playlist gifts | Pasted playlist link → `context_uri`. Picked songs → a private playlist in the recipient's account (once), else `uris` in order. | `AppModel.playGift`, `createPlaylist` |
+| Rate limits | 429: wait `Retry-After`, doubling on repeats (max 10 min). 429 `QUOTA_EXCEEDED`: stop for ≥ 1 h, no auto-retry. | `MusicModel.refreshNow` |
+| Debug log | Settings → Diagnostics → **Spotify log**: auth steps, endpoints + status codes, devices, track changes, gift decisions. Share/copy. Tokens are never logged and are also regex-redacted. | `SpotifyLog.swift` |
 
-Settings → Diagnostics lists the scopes Spotify actually granted, the poll
-interval, and every 429 (rate limit or quota) seen.
+### Scopes (and why)
 
-## Platform limits (checked December 2026)
+| Scope | Used for |
+| --- | --- |
+| `user-read-currently-playing` | the TV screen, Same Frequency |
+| `user-read-playback-state` | device list for gift playback |
+| `user-modify-playback-state` | start a gift / listen along (Premium) |
+| `playlist-modify-private` | turn a picked-songs CD into a private playlist |
+| `app-remote-control` | App Remote live updates and playback on this iPhone |
 
-- New apps run in **Development Mode**: the app owner needs Spotify Premium
-  and at most **5 users** you add by email can sign in. Everyone else gets a
-  403 ("not allowed"), which the app explains. Extended quota is only granted
-  to established businesses.
-- There is **no public API** for friends' listening activity, Jam, or lyrics.
-  Friends' listening is therefore shared through our own backend, opt-in.
-  "Listen together" opens the song in Spotify; Jam must be started in Spotify.
-  **Same Frequency** is our own estimate from shared listening and never
-  claims an official Jam (see docs/SAME_FREQUENCY_AND_MIXTAPES.md).
-- February 2026 changes: search returns at most 10 results per page;
-  playlists are created with `POST /me/playlists` and filled with
-  `POST /playlists/{id}/items` (the old `/users/{id}/playlists` and
-  `/tracks` paths are gone). Quota is per developer account; a 429 with
-  reason `QUOTA_EXCEEDED` must not be retried automatically.
-- Lyrics need a licensed provider (Musixmatch / LyricFind commercial
-  agreement). The app has a provider interface and ships only original sample
-  lyrics for three fictional demo songs.
+Not requested: email, country, product, library, follows, top items. People
+who connected before a scope was added see **Reconnect to allow new
+permissions** in the Spotify screen.
 
-## Setup (done by the account owner)
+## What Spotify does not offer (so we don't fake it)
 
-1. developer.spotify.com → Dashboard → Create app.
-2. Redirect URI: `retrotv-spotify://callback`. APIs: Web API. iOS bundle ID
-   `com.studiorealhese.retrotv`.
-3. User Management → add each tester's Spotify email (max 5).
-4. The **Client ID** (never the secret) is set as `SPOTIFY_CLIENT_ID` in
-   `project.yml`. It is public by design with PKCE.
+- No friends' activity, **no Jam API**. Friends' listening is shared through
+  our own backend, only when each person turns on "Share my listening".
+  **Same Frequency** compares two shared track IDs and positions and never
+  claims to be a Jam.
+- No lyrics API. The LRCLIB test source was **removed**: Developer Policy
+  III.5 forbids combining Spotify content with lyrics from another service,
+  and III.6 forbids syncing sound recordings with visual media. Only the
+  original lyrics written for the three demo songs remain.
+- No playback through this app. No audio download, caching or relay.
+
+## Dashboard setup (account owner)
+
+1. developer.spotify.com → Dashboard → your app (Client ID
+   `b57c8fdb73024e1ea34665f8f46bdefd`).
+2. **Redirect URIs**: `retrotv-spotify://callback` (sign-in *and* App Remote).
+3. **APIs used**: tick **Web API** and **iOS**.
+4. **iOS app bundle**: `com.studiorealhese.retrotv`. App Remote refuses apps
+   whose bundle ID isn't registered.
+5. **User Management**: add each tester's name and Spotify account email.
+   Personal tier: you plus **5** people.
+6. Your own account needs **Premium** (Spotify requires it for every
+   Personal/Development app since March 2026).
+
+See `docs/SPOTIFY_INTEGRATION_REPORT.md` for access tiers, policy and the
+iPhone test plan.

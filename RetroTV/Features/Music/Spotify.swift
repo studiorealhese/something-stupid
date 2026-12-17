@@ -19,13 +19,18 @@ import Security
 ///   in the recipient's own account. Playback stays in Spotify.
 /// • 429 with reason QUOTA_EXCEEDED means the app's quota is used up: stop,
 ///   don't retry automatically. A plain 429 means wait Retry-After.
+/// • App Remote (Spotify iOS SDK, scope app-remote-control) talks to the
+///   Spotify app on this iPhone: it pushes player-state changes while Spotify
+///   runs, and `authorizeAndPlayURI` wakes Spotify to play a gift when no
+///   device is active. See SpotifyRemote.swift.
 enum SpotifyConfig {
     static let callbackScheme = "retrotv-spotify"
     static let redirectURI = "retrotv-spotify://callback"
     static let scopes = ["user-read-currently-playing", "user-read-playback-state", "user-modify-playback-state",
-                         "playlist-modify-private"]
+                         "playlist-modify-private", "app-remote-control"]
     static let playbackControlScope = "user-modify-playback-state"
     static let playlistScope = "playlist-modify-private"
+    static let appRemoteScope = "app-remote-control"
     /// Search page size; Spotify allows 1…10.
     static let searchLimit = 10
     static let authorizeURL = URL(string: "https://accounts.spotify.com/authorize")!
@@ -175,9 +180,18 @@ struct SpotifyAuth {
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Self.formEncode(form).data(using: .utf8)
+        let grant = form["grant_type"] ?? "?"
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw SpotifyError.invalidResponse }
-        if http.statusCode == 400 || http.statusCode == 401 { throw SpotifyError.notAuthorized }
+        SpotifyLog.shared.add("auth", "POST /api/token (\(grant)) → \(http.statusCode)")
+        if http.statusCode == 400 || http.statusCode == 401 {
+            // invalid_grant: the refresh token was revoked or expired. Only the
+            // error code is logged, never the body's other fields.
+            struct Err: Decodable { let error: String? }
+            let reason = (try? JSONDecoder().decode(Err.self, from: data))?.error ?? "unknown"
+            SpotifyLog.shared.add("auth", "token error: \(reason)")
+            throw SpotifyError.notAuthorized
+        }
         guard http.statusCode == 200 else { throw SpotifyError.server(http.statusCode) }
         return try Self.parseTokens(data, previousRefreshToken: previousRefreshToken)
     }
@@ -221,11 +235,122 @@ struct SpotifyAPI {
         return profile
     }
 
+    /// What is playing plus where it is playing from (album, playlist…).
+    struct NowPlaying: Equatable {
+        var snapshot: PlaybackSnapshot
+        /// e.g. spotify:playlist:… when playing from a playlist; nil otherwise.
+        var contextURI: String?
+        var contextType: String?
+    }
+
     /// nil when nothing is playing (HTTP 204).
-    func currentlyPlaying(accessToken: String, now: Date = .now) async throws -> PlaybackSnapshot? {
+    func currentlyPlaying(accessToken: String, now: Date = .now) async throws -> NowPlaying? {
         let data = try await get("me/player/currently-playing?additional_types=track", accessToken: accessToken)
         guard let data, !data.isEmpty else { return nil }
-        return try Self.parseCurrentlyPlaying(data, now: now)
+        let snapshot = try Self.parseCurrentlyPlaying(data, now: now)
+        let context = Self.parseContext(data)
+        return NowPlaying(snapshot: snapshot, contextURI: context?.uri, contextType: context?.type)
+    }
+
+    /// The `context` object of a currently-playing response, if any.
+    static func parseContext(_ data: Data) -> (type: String?, uri: String)? {
+        struct Context: Decodable { let type: String?; let uri: String? }
+        struct Raw: Decodable { let context: Context? }
+        guard let raw = try? JSONDecoder().decode(Raw.self, from: data), let uri = raw.context?.uri, !uri.isEmpty else { return nil }
+        return (raw.context?.type, uri)
+    }
+
+    // MARK: Devices and playback
+
+    struct Device: Decodable, Equatable, Identifiable {
+        let id: String?
+        let name: String
+        let type: String
+        let is_active: Bool
+        let is_restricted: Bool?
+
+        var identifier: String { id ?? name }
+    }
+
+    /// Devices with Spotify open (`GET /me/player/devices`, user-read-playback-state).
+    func devices(accessToken: String) async throws -> [Device] {
+        guard let data = try await get("me/player/devices", accessToken: accessToken) else { return [] }
+        return try Self.parseDevices(data)
+    }
+
+    static func parseDevices(_ data: Data) throws -> [Device] {
+        struct Raw: Decodable { let devices: [Device] }
+        guard let raw = try? JSONDecoder().decode(Raw.self, from: data) else { throw SpotifyError.invalidResponse }
+        return raw.devices
+    }
+
+    /// Best device for a user-initiated play: the active one, else this
+    /// iPhone (a Smartphone), else any other controllable device.
+    static func pickDevice(_ devices: [Device]) -> Device? {
+        let usable = devices.filter { $0.id != nil && $0.is_restricted != true }
+        return usable.first(where: \.is_active)
+            ?? usable.first { $0.type.lowercased() == "smartphone" }
+            ?? usable.first
+    }
+
+    /// What a play request starts.
+    enum PlayTarget: Equatable {
+        /// One or more tracks (`spotify:track:…`), in order.
+        case tracks([String], positionMs: Int = 0)
+        /// An album or playlist (`spotify:playlist:…`), from the start.
+        case context(String)
+
+        /// The single URI App Remote / deep links can open.
+        var primaryURI: String? {
+            switch self {
+            case .tracks(let uris, _): return uris.first
+            case .context(let uri): return uri
+            }
+        }
+    }
+
+    /// Starts `trackID` at `positionMs` on the user's active Spotify device.
+    func play(trackID: String, positionMs: Int, accessToken: String) async throws {
+        try await play(.tracks(["spotify:track:\(trackID)"], positionMs: positionMs), deviceID: nil, accessToken: accessToken)
+    }
+
+    /// `PUT /me/player/play` (Premium, user-modify-playback-state). With a
+    /// `deviceID`, Spotify transfers playback there first.
+    func play(_ target: PlayTarget, deviceID: String?, accessToken: String) async throws {
+        var path = "me/player/play"
+        if let deviceID, let encoded = deviceID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            path += "?device_id=\(encoded)"
+        }
+        guard let url = URL(string: path, relativeTo: SpotifyConfig.apiBase) else { throw SpotifyError.invalidResponse }
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Self.playBody(target)
+        request.timeoutInterval = 15
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw SpotifyError.invalidResponse }
+        SpotifyLog.shared.add("api", "PUT /me/player/play \(Self.describe(target))\(deviceID == nil ? "" : " on a chosen device") → \(http.statusCode)")
+        try Self.checkPlayResponse(status: http.statusCode, body: data, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+    }
+
+    static func describe(_ target: PlayTarget) -> String {
+        switch target {
+        case .tracks(let uris, _): return uris.count == 1 ? uris[0] : "\(uris.count) tracks"
+        case .context(let uri): return uri
+        }
+    }
+
+    static func playBody(_ target: PlayTarget) -> Data {
+        let body: [String: Any]
+        switch target {
+        case .tracks(let uris, let positionMs):
+            // Spotify accepts a bounded list; 100 is plenty for a gift.
+            body = ["uris": Array(uris.prefix(100)), "position_ms": max(positionMs, 0)]
+        case .context(let uri):
+            body = ["context_uri": uri]
+        }
+        return (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])) ?? Data()
     }
 
     /// Parses `/me/player/currently-playing`. Podcasts, ads and local files
@@ -246,23 +371,8 @@ struct SpotifyAPI {
                                 progressMs: raw.progress_ms ?? 0, capturedAt: now, source: .spotify)
     }
 
-    /// Starts `trackID` at `positionMs` on the user's active Spotify device.
-    func play(trackID: String, positionMs: Int, accessToken: String) async throws {
-        guard let url = URL(string: "me/player/play", relativeTo: SpotifyConfig.apiBase) else { throw SpotifyError.invalidResponse }
-        var request = URLRequest(url: url)
-        request.httpMethod = "PUT"
-        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Self.playBody(trackID: trackID, positionMs: positionMs)
-        request.timeoutInterval = 15
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw SpotifyError.invalidResponse }
-        try Self.checkPlayResponse(status: http.statusCode, body: data, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
-    }
-
     static func playBody(trackID: String, positionMs: Int) -> Data {
-        let body: [String: Any] = ["uris": ["spotify:track:\(trackID)"], "position_ms": max(positionMs, 0)]
-        return (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])) ?? Data()
+        playBody(.tracks(["spotify:track:\(trackID)"], positionMs: positionMs))
     }
 
     static func checkPlayResponse(status: Int, body: Data, retryAfter: String?) throws {
@@ -358,6 +468,7 @@ struct SpotifyAPI {
         request.timeoutInterval = 20
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw SpotifyError.invalidResponse }
+        SpotifyLog.shared.add("api", "\(method) /\(path) → \(http.statusCode)")
         switch http.statusCode {
         case 200..<300: return data
         case 401: throw SpotifyError.notAuthorized
@@ -376,6 +487,11 @@ struct SpotifyAPI {
         request.timeoutInterval = 15
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw SpotifyError.invalidResponse }
+        if !(http.statusCode == 200 || http.statusCode == 204) {
+            // Successful polls aren't logged (they'd flood the log); failures are.
+            let endpoint = path.split(separator: "?").first.map(String.init) ?? path
+            SpotifyLog.shared.add("api", "GET /\(endpoint) → \(http.statusCode)\(http.value(forHTTPHeaderField: "Retry-After").map { " Retry-After \($0)" } ?? "")")
+        }
         switch http.statusCode {
         case 200: return data
         case 204: return nil

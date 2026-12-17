@@ -453,38 +453,21 @@ final class SharedModelTests: XCTestCase {
     }
 }
 
-final class LRCLibProviderTests: XCTestCase {
-    private func record(_ json: String) throws -> LRCLibProvider.Record {
-        try JSONDecoder().decode(LRCLibProvider.Record.self, from: Data(json.utf8))
-    }
-
-    func testSyncedLyricsAreParsed() throws {
-        let r = try record(#"{"trackName":"S","artistName":"A","duration":200,"instrumental":false,"plainLyrics":"one\ntwo","syncedLyrics":"[00:01.00] one\n[00:03.50] two"}"#)
-        let lyrics = try XCTUnwrap(LRCLibProvider.lyrics(from: r))
-        XCTAssertTrue(lyrics.isSynced)
-        XCTAssertEqual(lyrics.lines.map(\.timeMs), [1000, 3500])
-        XCTAssertEqual(lyrics.lines.map(\.text), ["one", "two"])
-    }
-
-    func testPlainFallbackAndInstrumental() throws {
-        let plain = try record(#"{"duration":200,"instrumental":false,"plainLyrics":"a\nb","syncedLyrics":null}"#)
-        XCTAssertEqual(LRCLibProvider.lyrics(from: plain)?.isSynced, false)
-        let inst = try record(#"{"duration":200,"instrumental":true,"plainLyrics":null,"syncedLyrics":null}"#)
-        XCTAssertNil(LRCLibProvider.lyrics(from: inst))
-    }
-
-    func testBestPrefersSyncedWithMatchingDuration() throws {
-        let far = try record(#"{"duration":150,"syncedLyrics":"[00:01.00] far"}"#)
-        let plain = try record(#"{"duration":201,"plainLyrics":"plain"}"#)
-        let synced = try record(#"{"duration":199,"syncedLyrics":"[00:01.00] synced"}"#)
-        let best = LRCLibProvider.best([far, plain, synced], durationSeconds: 200)
-        XCTAssertEqual(best?.syncedLyrics, "[00:01.00] synced")
-    }
-
-    func testDemoTracksAreNeverLookedUp() async throws {
-        let demo = DemoCatalog.tracks[0]
-        let found = try await LRCLibProvider().lyrics(for: demo)
+/// Spotify Developer Policy III.5 / III.6: no third-party lyrics alongside
+/// Spotify content and no syncing Spotify audio with visuals. Real Spotify
+/// songs therefore never get lyrics; only the original demo songs do.
+final class LyricsPolicyTests: XCTestCase {
+    func testRealSpotifySongsGetNoLyrics() async {
+        let real = TrackInfo(id: "4uLU6hMCjMI75M1A2tKUQC", title: "Any song", artist: "Any artist", album: "Any album",
+                             artworkURL: nil, durationMs: 200_000, spotifyURL: nil)
+        let found = await LyricsService().lyrics(for: real)
         XCTAssertNil(found)
+    }
+
+    func testDemoSongsKeepTheirOriginalSampleLyrics() async {
+        let demo = DemoCatalog.tracks[0]
+        let found = await LyricsService().lyrics(for: demo)
+        XCTAssertEqual(found?.providerID, "sample")
     }
 }
 

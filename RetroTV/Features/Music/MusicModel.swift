@@ -40,6 +40,19 @@ final class MusicModel {
     private(set) var lastRateLimit: (at: Date, retryAfter: TimeInterval, quota: Bool)?
     @ObservationIgnored private var consecutiveRateLimits = 0
 
+    /// Where the current song plays from (spotify:playlist:…, album…), when Spotify says.
+    private(set) var contextURI: String?
+    /// Diagnostics: track changes seen this session, and how they were noticed.
+    private(set) var trackChangeCount = 0
+    private(set) var lastTrackChange: (at: Date, trackID: String?, via: String)?
+    /// True while App Remote is connected to the Spotify app (live updates).
+    private(set) var isRemoteConnected = false
+    @ObservationIgnored let remote = SpotifyRemote()
+    @ObservationIgnored private var lastRemoteTrackAt: Date?
+    @ObservationIgnored private var artworkFillTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshTask: Task<SpotifyTokens, Error>?
+    @ObservationIgnored private let log = SpotifyLog.shared
+
     @ObservationIgnored private let keychain: KeychainStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let lyricsService = LyricsService()
@@ -67,6 +80,18 @@ final class MusicModel {
         } else {
             connection = .disconnected
         }
+        remote.onPlayerState = { [weak self] state in
+            Task { @MainActor in await self?.applyRemote(state) }
+        }
+        remote.onConnectionChange = { [weak self] connected in
+            Task { @MainActor in
+                guard let self else { return }
+                let wasConnected = self.isRemoteConnected
+                self.isRemoteConnected = connected
+                // Back to normal polling straight away when live updates stop.
+                if wasConnected && !connected { self.restartPollingIfRunning() }
+            }
+        }
     }
 
     var isSpotifyConnected: Bool {
@@ -89,6 +114,12 @@ final class MusicModel {
     var canCreatePlaylists: Bool {
         guard isSpotifyConnected, let tokens else { return false }
         return tokens.scope.split(separator: " ").contains { $0 == SpotifyConfig.playlistScope }
+    }
+
+    /// True when the saved session may connect to the Spotify app (live updates).
+    var canUseAppRemote: Bool {
+        guard isSpotifyConnected, let tokens else { return false }
+        return tokens.scope.split(separator: " ").contains { $0 == SpotifyConfig.appRemoteScope }
     }
 
     /// Scopes Spotify actually granted (diagnostics).
@@ -131,10 +162,13 @@ final class MusicModel {
         }
     }
 
-    /// Seconds until the next poll: 5 s while playing, 10 s otherwise. Demo
-    /// tracks need no network and refresh every second.
+    /// Seconds until the next poll: 5 s while playing, 10 s otherwise. While
+    /// the Spotify app pushes live updates (App Remote) polling is only a
+    /// 30 s safety net, which saves most of the Web API quota. Demo tracks
+    /// need no network and refresh every second.
     var pollInterval: TimeInterval {
         guard isSpotifyConnected else { return 1 }
+        if isRemoteConnected { return 30 }
         return snapshot?.isPlaying == true ? 5 : 10
     }
 
@@ -148,6 +182,171 @@ final class MusicModel {
         await refreshNow()
     }
 
+    // MARK: Gifts: user-initiated playback
+
+    enum GiftPlayResult: Equatable {
+        /// Spotify started it; the user stays in this app.
+        case playing(device: String)
+        /// The Spotify app was opened and asked to play it.
+        case handedToSpotify
+        /// Open this link: Spotify shows the song or playlist, the user taps play.
+        case openLink(URL, note: String?)
+        case failed(String)
+    }
+
+    /// Starts a gift after the recipient taps Play. Tries, in order:
+    /// 1. App Remote, when the Spotify app on this iPhone is already connected;
+    /// 2. the Web API on an available Spotify device (Premium);
+    /// 3. App Remote's authorizeAndPlayURI, which opens Spotify and plays;
+    /// 4. a plain link that opens the item in Spotify.
+    /// Only ever called from an explicit tap. No audio passes through this app.
+    func playGift(_ target: SpotifyAPI.PlayTarget, fallbackURL: URL?) async -> GiftPlayResult {
+        log.add("gift", "play requested: \(SpotifyAPI.describe(target)) · connected \(isSpotifyConnected) · control scope \(canControlPlayback) · remote \(isRemoteConnected)")
+        var note: String?
+
+        if isSpotifyConnected && canControlPlayback {
+            // 1. Spotify is running here and talking to us: play directly.
+            if isRemoteConnected, let uri = target.primaryURI, Self.isSingleURI(target) {
+                do {
+                    try await remote.play(uri: uri)
+                    log.add("gift", "playing via App Remote")
+                    return .playing(device: "this iPhone")
+                } catch {
+                    log.add("gift", "App Remote play failed, trying Web API")
+                }
+            }
+            // 2. Web API on the active (or any available) device.
+            do {
+                let token = try await validAccessToken()
+                let api = SpotifyAPI()
+                let devices = try await api.devices(accessToken: token)
+                log.add("gift", "devices: \(devices.isEmpty ? "none" : devices.map { "\($0.type)\($0.is_active ? "*" : "")" }.joined(separator: ", "))")
+                if let device = SpotifyAPI.pickDevice(devices) {
+                    try await api.play(target, deviceID: device.is_active ? nil : device.id, accessToken: token)
+                    log.add("gift", "playing via Web API on a \(device.type)")
+                    scheduleRefresh(after: 1.2)
+                    return .playing(device: device.name)
+                }
+                log.add("gift", "no Spotify device open; waking the Spotify app")
+            } catch SpotifyError.premiumRequired {
+                log.add("gift", "Premium required for remote playback; opening in Spotify instead")
+                note = "Starting a chosen song from another app needs Spotify Premium, so it's open in Spotify for you to press play."
+                if let fallbackURL { return .openLink(fallbackURL, note: note) }
+            } catch {
+                noteRateLimit(error)
+                log.add("gift", "Web API play failed: \(error)")
+                note = (error as? LocalizedError)?.errorDescription
+            }
+        }
+
+        // 3. Open Spotify on this iPhone and play (works without our sign-in).
+        if SpotifyRemote.isSDKAvailable, AppConfig.isSpotifyConfigured, SpotifyRemote.isSpotifyInstalled, let uri = target.primaryURI {
+            if await remote.authorizeAndPlay(uri: uri) {
+                return .handedToSpotify
+            }
+        }
+
+        // 4. Plain link (Spotify app if installed, otherwise the web player / App Store).
+        if let fallbackURL {
+            log.add("gift", "opening link fallback")
+            if !SpotifyRemote.isSpotifyInstalled {
+                note = note ?? "Spotify isn't installed on this iPhone, so this opens on the web."
+            }
+            return .openLink(fallbackURL, note: note)
+        }
+        return .failed(note ?? "Spotify couldn't start this gift.")
+    }
+
+    /// App Remote and deep links take one URI; a multi-song list doesn't fit.
+    private static func isSingleURI(_ target: SpotifyAPI.PlayTarget) -> Bool {
+        if case .tracks(let uris, _) = target { return uris.count == 1 }
+        return true
+    }
+
+    /// Lists the user's Spotify devices (diagnostics).
+    func listDevices() async throws -> [SpotifyAPI.Device] {
+        guard isSpotifyConnected else { throw SpotifyError.notAuthorized }
+        let devices = try await SpotifyAPI().devices(accessToken: try await validAccessToken())
+        log.add("diag", "devices: \(devices.isEmpty ? "none" : devices.map { "\($0.type)\($0.is_active ? "*" : "")" }.joined(separator: ", "))")
+        return devices
+    }
+
+    private func scheduleRefresh(after seconds: Double) {
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            await self?.refreshNow()
+        }
+    }
+
+    // MARK: App Remote (live player state)
+
+    /// Handles `retrotv-spotify://…` sent back by the Spotify app.
+    func handleSpotifyCallback(_ url: URL) {
+        if remote.handleCallback(url) != nil {
+            // Spotify is now running and playing: listen for live changes.
+            remote.connect(accessToken: nil)
+        }
+    }
+
+    /// Connects to the Spotify app for live updates when it's running.
+    func connectRemoteIfPossible() {
+        guard isSpotifyConnected, canUseAppRemote, SpotifyRemote.isSDKAvailable, SpotifyRemote.isSpotifyInstalled,
+              !remote.isConnected else { return }
+        Task {
+            guard let token = try? await validAccessToken() else { return }
+            remote.connect(accessToken: token)
+        }
+    }
+
+    /// A pushed player state: update the screen at once; fetch artwork after.
+    private func applyRemote(_ state: RemotePlayerState) async {
+        guard isSpotifyConnected else { return }
+        let previous = snapshot
+        contextURI = state.contextURI
+        guard let id = state.trackID else {
+            // Ad, podcast or episode: nothing for the TV to show.
+            if previous != nil {
+                snapshot = nil
+                await trackChanged()
+                onChange?()
+            }
+            onPoll?()
+            return
+        }
+        if var current = previous, current.track?.id == id {
+            current.isPlaying = !state.isPaused
+            current.progressMs = state.positionMs
+            current.capturedAt = .now
+            let changedPlayState = current.isPlaying != previous?.isPlaying
+            snapshot = current
+            if changedPlayState { log.add("remote", state.isPaused ? "paused" : "playing") }
+            onChange?()
+        } else {
+            let track = TrackInfo(id: id, title: state.title, artist: state.artist, album: state.album, artworkURL: nil,
+                                  durationMs: max(state.durationMs, 1), spotifyURL: URL(string: "https://open.spotify.com/track/\(id)"))
+            snapshot = PlaybackSnapshot(track: track, isPlaying: !state.isPaused, progressMs: state.positionMs,
+                                        capturedAt: .now, source: .spotify)
+            lastRemoteTrackAt = .now
+            noteTrackChange(id, via: "App Remote")
+            await trackChanged()
+            onChange?()
+            // One Web API call fills in artwork and the open.spotify.com link.
+            artworkFillTask?.cancel()
+            artworkFillTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled else { return }
+                await self?.refreshNow()
+            }
+        }
+        onPoll?()
+    }
+
+    private func noteTrackChange(_ id: String?, via source: String) {
+        trackChangeCount += 1
+        lastTrackChange = (.now, id, source)
+        log.add("track", "now \(id.map { "spotify:track:\($0)" } ?? "nothing") (seen via \(source))")
+    }
+
     // MARK: Connect / disconnect
 
     func connect(using authSession: WebAuthenticationSession) async {
@@ -155,6 +354,7 @@ final class MusicModel {
         let auth = SpotifyAuth(clientID: AppConfig.spotifyClientID)
         let pkce = PKCEPair.generate()
         connection = .connecting
+        log.add("auth", "connect: opening Spotify sign-in (PKCE, scopes: \(SpotifyConfig.scopes.joined(separator: " ")))")
         do {
             let callback = try await authSession.authenticate(using: auth.authorizationURL(pkce: pkce),
                                                               callbackURLScheme: SpotifyConfig.callbackScheme,
@@ -162,25 +362,33 @@ final class MusicModel {
             let code = try SpotifyAuth.code(from: callback, expectedState: pkce.state)
             let newTokens = try await auth.exchange(code: code, verifier: pkce.verifier)
             store(newTokens)
+            log.add("auth", "connected · granted: \(newTokens.scope) · token valid until \(newTokens.expiresAt.formatted(date: .omitted, time: .standard))")
             let profile = try? await SpotifyAPI().me(accessToken: newTokens.accessToken)
             let name = profile?.display_name ?? profile?.id ?? "Spotify"
             defaults.set(name, forKey: Keys.name)
             connection = .connected(displayName: name)
             lastError = nil
             await refreshNow()
+            connectRemoteIfPossible()
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+            log.add("auth", "connect cancelled by user")
             connection = .disconnected
         } catch SpotifyError.cancelled {
+            log.add("auth", "connect: user declined on Spotify's page")
             connection = .disconnected
         } catch {
+            log.add("auth", "connect failed: \(error)")
             connection = .failed(message(for: error))
         }
     }
 
     func disconnect() {
+        log.add("auth", "disconnected by user: tokens removed from the Keychain")
         tokens = nil
         keychain.remove(Keys.tokens)
         defaults.removeObject(forKey: Keys.name)
+        remote.reset()
+        contextURI = nil
         connection = AppConfig.isSpotifyConfigured ? .disconnected : .notConfigured
         Task { await refreshNow() }
     }
@@ -190,6 +398,7 @@ final class MusicModel {
     /// Polls while the app is in the foreground: every 5 s for Spotify
     /// (a gentle rate), every second for demo tracks (no network).
     func startPolling() {
+        connectRemoteIfPossible()
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -203,6 +412,17 @@ final class MusicModel {
     func stopPolling() {
         pollTask?.cancel()
         pollTask = nil
+        // App Remote doesn't survive the background; reconnect when active.
+        remote.disconnect()
+    }
+
+    /// Restarts the poll loop at once (e.g. App Remote dropped while the loop
+    /// was sleeping its 30 s safety interval).
+    private func restartPollingIfRunning() {
+        guard pollTask != nil else { return }
+        pollTask?.cancel()
+        pollTask = nil
+        startPolling()
     }
 
     func refreshNow() async {
@@ -212,7 +432,16 @@ final class MusicModel {
             do {
                 let token = try await validAccessToken()
                 let reading = try await SpotifyAPI().currentlyPlaying(accessToken: token)
-                snapshot = reading.flatMap { $0.track == nil ? nil : $0 }
+                let fresh = reading.flatMap { $0.snapshot.track == nil ? nil : $0.snapshot }
+                if isRemoteConnected, let at = lastRemoteTrackAt, Date.now.timeIntervalSince(at) < 10,
+                   fresh?.track?.id != previous?.track?.id {
+                    // The Spotify app just pushed a newer song; the Web API
+                    // can lag a second or two. Keep the pushed reading.
+                    log.add("poll", "Web API still reports the previous song; keeping the App Remote reading")
+                } else {
+                    snapshot = fresh
+                    contextURI = reading?.contextURI
+                }
                 lastError = nil
                 lastPollAt = .now
                 consecutiveRateLimits = 0
@@ -239,6 +468,9 @@ final class MusicModel {
             snapshot = nil
         }
         if snapshot?.track?.id != previous?.track?.id {
+            if snapshot?.source == .spotify || previous?.source == .spotify {
+                noteTrackChange(snapshot?.track?.id, via: "Web API poll")
+            }
             await trackChanged()
             onChange?()
         } else if snapshot?.isPlaying != previous?.isPlaying || abs((snapshot?.progressMs ?? 0) - (previous?.progress(at: .now) ?? 0)) > 3000 {
@@ -256,8 +488,19 @@ final class MusicModel {
     private func validAccessToken() async throws -> String {
         guard var current = tokens else { throw SpotifyError.notAuthorized }
         if current.isExpired() {
-            current = try await SpotifyAuth(clientID: AppConfig.spotifyClientID).refresh(current)
-            store(current)
+            // Single flight: Spotify may rotate the refresh token, so two
+            // parallel refreshes could make the second one fail (invalid_grant).
+            if let inFlight = refreshTask {
+                current = try await inFlight.value
+            } else {
+                log.add("auth", "access token expired; refreshing")
+                let expired = current
+                let task = Task { try await SpotifyAuth(clientID: AppConfig.spotifyClientID).refresh(expired) }
+                refreshTask = task
+                defer { refreshTask = nil }
+                current = try await task.value
+                store(current)
+            }
         }
         return current.accessToken
     }
@@ -268,6 +511,8 @@ final class MusicModel {
     }
 
     private func disconnectExpired() {
+        log.add("auth", "session expired or revoked (refresh refused): asking the user to connect again")
+        remote.reset()
         tokens = nil
         keychain.remove(Keys.tokens)
         connection = .failed(SpotifyError.notAuthorized.errorDescription ?? "Session expired")

@@ -38,7 +38,11 @@ actor LyricsService {
     private let providers: [LyricsProvider]
     private var cache: [String: Lyrics?] = [:]
 
-    init(providers: [LyricsProvider] = [SampleLyricsProvider(), LRCLibProvider()]) {
+    /// Only the original sample lyrics for the demo songs. Spotify's Developer
+    /// Policy forbids combining Spotify content with lyrics from another
+    /// service (III.5) and syncing Spotify audio with visuals (III.6), so
+    /// real Spotify songs show no lyrics. The LRCLIB test source was removed.
+    init(providers: [LyricsProvider] = [SampleLyricsProvider()]) {
         self.providers = providers
     }
 

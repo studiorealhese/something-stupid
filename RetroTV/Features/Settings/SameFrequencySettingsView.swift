@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WidgetKit
 
 /// Settings → Same frequency: detection, the TV indicator and alerts.
@@ -164,6 +165,26 @@ struct DiagnosticsView: View {
     @ViewBuilder
     private var spotifySection: some View {
         Section("Spotify") {
+            NavigationLink("Spotify log") { SpotifyLogView() }
+                .accessibilityIdentifier("diagnostics.spotifyLog")
+            LabeledContent("Account", value: app.music.isSpotifyConnected ? "connected" : "not connected")
+            LabeledContent("Live updates (App Remote)", value: Self.remoteStatus(app.music))
+            if let track = app.music.snapshot?.track, app.music.snapshot?.source == .spotify {
+                LabeledContent("Now", value: "\(track.title) · \(track.artist)")
+                LabeledContent("Track ID", value: track.id).font(.footnote.monospaced())
+                LabeledContent("State", value: (app.music.snapshot?.isPlaying ?? false) ? "playing" : "paused")
+                LabeledContent("Artwork", value: track.artworkURL == nil ? "not yet" : "yes")
+            } else {
+                LabeledContent("Now", value: "nothing from Spotify")
+            }
+            if let context = app.music.contextURI {
+                LabeledContent("Playing from", value: context).font(.footnote.monospaced())
+            }
+            LabeledContent("Track changes seen", value: "\(app.music.trackChangeCount)")
+            if let change = app.music.lastTrackChange {
+                LabeledContent("Last change", value: "\(change.at.formatted(date: .omitted, time: .standard)) · \(change.via)")
+            }
+            DeviceListRow()
             LabeledContent("Polling every", value: String(format: "%.0f s", app.music.pollInterval))
             LabeledContent("Last reading", value: app.music.lastPollAt?.formatted(date: .omitted, time: .standard) ?? "–")
             LabeledContent("Rate limits hit", value: "\(app.music.rateLimitCount)")
@@ -184,6 +205,15 @@ struct DiagnosticsView: View {
         }
     }
 
+    @MainActor
+    static func remoteStatus(_ music: MusicModel) -> String {
+        if !SpotifyRemote.isSDKAvailable { return "SDK missing from build" }
+        if !SpotifyRemote.isSpotifyInstalled { return "Spotify app not installed" }
+        if music.isRemoteConnected { return "connected" }
+        if music.isSpotifyConnected && !music.canUseAppRemote { return "reconnect Spotify to allow" }
+        return "off (Spotify not running here)"
+    }
+
     static func describe(_ reading: SameFrequencyReading) -> String {
         switch reading {
         case .match(let ms, _): return "in sync (\(ms) ms apart)"
@@ -198,5 +228,75 @@ struct DiagnosticsView: View {
         requests = WidgetDiagnostics.requests(in: store)
         builds = WidgetDiagnostics.builds(in: store)
         samples = WidgetDiagnostics.samples(requests: requests, builds: builds)
+    }
+}
+
+/// Diagnostics: which Spotify devices the Web API can see right now.
+struct DeviceListRow: View {
+    @Environment(AppModel.self) private var app
+    @State private var devices: [SpotifyAPI.Device]?
+    @State private var error: String?
+    @State private var loading = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(loading ? "Looking…" : "List my Spotify devices") {
+                Task {
+                    loading = true
+                    defer { loading = false }
+                    do {
+                        devices = try await app.music.listDevices()
+                        error = nil
+                    } catch {
+                        self.error = (error as? LocalizedError)?.errorDescription ?? "\(error)"
+                    }
+                }
+            }
+            .disabled(loading || !app.music.isSpotifyConnected)
+            if let devices {
+                if devices.isEmpty {
+                    Text("None. Open Spotify on any device and play something for a second.").font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach(devices, id: \.identifier) { device in
+                    Text("\(device.is_active ? "▶︎ " : "")\(device.name) · \(device.type)\(device.is_restricted == true ? " · restricted" : "")")
+                        .font(.footnote)
+                }
+            }
+            if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+        }
+    }
+}
+
+/// Settings → Diagnostics → Spotify log: what the integration did, for
+/// debugging on a real iPhone. Contains no tokens.
+struct SpotifyLogView: View {
+    @State private var entries: [SpotifyLog.Entry] = []
+
+    var body: some View {
+        List {
+            Section {
+                ShareLink(item: SpotifyLog.shared.exportText) { Label("Share log", systemImage: "square.and.arrow.up") }
+                Button("Copy log") { UIPasteboard.general.string = SpotifyLog.shared.exportText }
+                Button("Clear log", role: .destructive) {
+                    SpotifyLog.shared.clear()
+                    entries = []
+                }
+            } footer: {
+                Text("Endpoints, status codes, Spotify IDs and what the app decided. Never tokens or passwords.")
+            }
+            Section("Newest first") {
+                if entries.isEmpty { Text("Nothing logged yet.").foregroundStyle(.secondary) }
+                ForEach(entries.reversed()) { entry in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(entry.at.formatted(date: .omitted, time: .standard)) · \(entry.category)")
+                            .font(.caption.monospaced()).foregroundStyle(.secondary)
+                        Text(entry.message).font(.footnote.monospaced()).textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        .navigationTitle("Spotify log")
+        .onAppear { entries = SpotifyLog.shared.entries }
+        .refreshable { entries = SpotifyLog.shared.entries }
     }
 }
