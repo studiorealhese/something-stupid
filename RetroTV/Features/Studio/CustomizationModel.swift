@@ -20,6 +20,8 @@ final class CustomizationModel {
         var skin: DeviceSkinID?
         /// One look per device, keyed by `DeviceSkinID.rawValue`.
         var looks: [String: DeviceLook] = [:]
+        /// Manual lyrics offset, ms (positive = later), -5000…5000.
+        var lyricsOffsetMs = 0
 
         init() {}
 
@@ -34,6 +36,7 @@ final class CustomizationModel {
             channelID = (try? c.decode(String.self, forKey: .channelID)) ?? CustomizationModel.myChannel
             skin = try? c.decodeIfPresent(DeviceSkinID.self, forKey: .skin)
             looks = (try? c.decodeIfPresent([String: DeviceLook].self, forKey: .looks)) ?? [:]
+            lyricsOffsetMs = LyricsOffset.clamp((try? c.decodeIfPresent(Int.self, forKey: .lyricsOffsetMs)) ?? 0)
         }
     }
 
@@ -50,6 +53,14 @@ final class CustomizationModel {
     var skin: DeviceSkinID { didSet { changed(snapshot: false) } }
     /// Per-device looks; a device without one uses its starter look.
     var looks: [String: DeviceLook] { didSet { changed(snapshot: false) } }
+    /// Manual lyrics offset (positive = later), clamped to ±5 s.
+    var lyricsOffsetMs: Int { didSet { changed(snapshot: false) } }
+
+    /// Sets the offset, clamped to ±5 s and rounded to 0.1 s.
+    func setLyricsOffset(_ ms: Int) {
+        let value = LyricsOffset.clamp(Int((Double(ms) / Double(LyricsOffset.step)).rounded()) * LyricsOffset.step)
+        if value != lyricsOffsetMs { lyricsOffsetMs = value }
+    }
 
     /// `true` when the TV body / stickers changed and the widget snapshots must be re-rendered.
     @ObservationIgnored var onChange: ((_ needsSnapshot: Bool) -> Void)?
@@ -68,6 +79,7 @@ final class CustomizationModel {
         channelID = doc.channelID
         skin = doc.skin ?? DeviceSkinID(migrating: doc.appearance.device)
         looks = doc.looks
+        lyricsOffsetMs = doc.lyricsOffsetMs
         isLoading = false
     }
 
@@ -83,6 +95,7 @@ final class CustomizationModel {
         doc.channelID = channelID
         doc.skin = skin
         doc.looks = looks
+        doc.lyricsOffsetMs = lyricsOffsetMs
         store.save(doc, key: "customization")
         onChange?(snapshot)
     }

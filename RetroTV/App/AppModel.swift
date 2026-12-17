@@ -341,7 +341,8 @@ final class AppModel {
                            connections: social.connections, friendListening: social.friendListening,
                            lyrics: channelLyrics, artworkFileName: artwork.fileName,
                            sameFrequency: sameFrequencySettings.detectionEnabled ? sameFrequency.confirmed : [:],
-                           sameFrequencySettings: sameFrequencySettings)
+                           sameFrequencySettings: sameFrequencySettings,
+                           clock: music.clock, lyricsOffsetMs: customization.lyricsOffsetMs)
     }
 
     var channels: [Channel] { screenBuilder.channels }

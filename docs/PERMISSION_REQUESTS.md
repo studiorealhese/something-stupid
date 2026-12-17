@@ -64,6 +64,8 @@ Where: Musixmatch for Developers / API (musixmatch.com → Developers →
 > 5. Your own app shows synced lyrics during a user's Spotify streams.
 >    Is there a partner, SDK or white-label route that would let a
 >    third-party app do the same under your agreements?
+> 6. Coverage for Arabic, Hebrew, Korean, Japanese and Chinese songs: how
+>    many have synced lyrics, and which licensed translations exist?
 >
 > Expected scale: [number] testers now; [estimate] users in the first year.
 >

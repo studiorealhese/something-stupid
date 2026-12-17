@@ -79,6 +79,21 @@ They're in an antitrust lawsuit with each other (2025) over Musixmatch's
 exclusive Warner Chappell deal, so some catalogue may only be licensable
 through one of them.
 
+## 4b. International coverage (Arabic, Hebrew, Korean…)
+
+| | Musixmatch | LyricFind |
+|---|---|---|
+| Languages | Catalogue verified in 250+ languages (Pro for Labels); Arabic and Korean named in app listings | Not published; ask in the quote request |
+| Synced lyrics | Line-synced across languages; translations are also time-synced | 1.3M+ word-synced songs (all languages combined) |
+| Translations | Line-by-line, synced, 60+ languages (community-made, then verified) | Translations offered in its API (languages not published) |
+| Translation licence | Must be confirmed: translations are new works that need the publisher's permission too | Same |
+
+Not found anywhere public: per-language counts (how many Arabic, Hebrew or
+Korean songs have synced lyrics) or which countries are licensed. Both quote
+requests now ask for this. LyricsTranslate.com is user-contributed and not
+licensed, so it can't be used. Spotify shows K-pop and J-pop lyrics in their
+original script, which matches our rule: always show the original first.
+
 ## 5. How existing lyrics apps are authorized
 
 - **Musixmatch app:** links your Spotify or Apple Music account and shows

@@ -46,9 +46,17 @@ actor LyricsService {
     /// Policy forbids combining Spotify content with lyrics from another
     /// service (III.5) and syncing Spotify audio with visuals (III.6), so
     /// real Spotify songs show no lyrics. The LRCLIB test source was removed.
-    init(providers: [LyricsProvider] = [SampleLyricsProvider()]) {
+    init(providers: [LyricsProvider] = LyricsService.makeDefaultProviders()) {
         self.providers = providers
     }
+
+    /// Providers in distributed builds. To add an authorized provider
+    /// (Musixmatch, LyricFind…): implement `LyricsProvider`, return `Lyrics`
+    /// with its `language` and attribution, and add it here. Sync, the 11
+    /// styles, offsets, widgets and multilingual rendering need no change.
+    /// LRCLIB (unauthorized) is kept only in Git history: commit 34e1875.
+    nonisolated static func makeDefaultProviders() -> [LyricsProvider] { [SampleLyricsProvider()] }
+    nonisolated static var defaultProviderIDs: [String] { makeDefaultProviders().map(\.id) }
 
     func lyrics(for track: TrackInfo) async -> Lyrics? {
         if let cached = cache[track.id] { return cached }
@@ -94,9 +102,11 @@ enum LyricsEngine {
     }
 
     /// Upcoming lines as wall-clock dates, for widget timeline entries.
-    static func schedule(lyrics: Lyrics, snapshot: PlaybackSnapshot, now: Date = .now, horizon: TimeInterval = 10 * 60, limit: Int = 36) -> [WidgetLyricEntry] {
+    static func schedule(lyrics: Lyrics, snapshot: PlaybackSnapshot, now: Date = .now, horizon: TimeInterval = 10 * 60,
+                         limit: Int = 36, offsetMs: Int = 0) -> [WidgetLyricEntry] {
         guard lyrics.isSynced, snapshot.isPlaying, let track = snapshot.track else { return [] }
-        let nowMs = snapshot.progress(at: now)
+        // Lyric time = playback position minus the manual offset.
+        let nowMs = LyricsOffset.lyricTime(positionMs: snapshot.progress(at: now), offsetMs: offsetMs)
         let timed = lyrics.lines.filter { $0.timeMs != nil && !$0.text.isEmpty }
         var result: [WidgetLyricEntry] = []
         // The line already showing, pinned to "now".
@@ -105,7 +115,7 @@ enum LyricsEngine {
                                            next: current + 1 < timed.count ? timed[current + 1].text : nil))
         }
         for (i, line) in timed.enumerated() {
-            guard let t = line.timeMs, t > nowMs, t <= track.durationMs else { continue }
+            guard let t = line.timeMs, t > nowMs, t + LyricsOffset.clamp(offsetMs) <= track.durationMs else { continue }
             let date = now.addingTimeInterval(Double(t - nowMs) / 1000)
             guard date.timeIntervalSince(now) <= horizon else { break }
             result.append(WidgetLyricEntry(date: date, line: line.text, next: i + 1 < timed.count ? timed[i + 1].text : nil))

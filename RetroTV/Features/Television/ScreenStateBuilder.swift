@@ -31,6 +31,10 @@ struct ScreenStateBuilder {
     /// Friends confirmed on the same frequency (from `SameFrequencyDetector`).
     var sameFrequency: [String: SameFrequencyConfidence] = [:]
     var sameFrequencySettings = SameFrequencySettings()
+    /// Smooth local clock for my own playback (lyrics only).
+    var clock: PlaybackClock? = nil
+    /// Manual lyrics offset in ms (positive = later), -5000…5000.
+    var lyricsOffsetMs = 0
 
     static let staleAfter: TimeInterval = 10 * 60
     /// Two players this close in the same song are treated as in sync.
@@ -152,9 +156,21 @@ struct ScreenStateBuilder {
 
     private func applyLyrics(to state: inout ScreenState, snapshot: PlaybackSnapshot, at date: Date) {
         guard displayMode == .lyrics, let lyrics, let track = snapshot.track else { return }
-        let position = LyricsEngine.position(in: lyrics, atMs: snapshot.progress(at: date), durationMs: track.durationMs)
+        let position = LyricsEngine.position(in: lyrics, atMs: lyricMs(snapshot, at: date), durationMs: track.durationMs)
         state.lyricLine = position.line ?? "♪"
         state.nextLyricLine = position.next
+    }
+
+    /// Lyric time for a snapshot: my own playback uses the smooth local clock;
+    /// friends' readings use their linear estimate. Then the manual offset.
+    func lyricMs(_ snapshot: PlaybackSnapshot, at date: Date) -> Int {
+        let position: Int
+        if let clock, snapshot == mySnapshot, clock.follows(snapshot) {
+            position = clock.positionMs(at: date)
+        } else {
+            position = snapshot.progress(at: date)
+        }
+        return LyricsOffset.lyricTime(positionMs: position, offsetMs: lyricsOffsetMs)
     }
 
     /// Every synced line and the one playing, for the rolling lyrics style.
@@ -162,14 +178,14 @@ struct ScreenStateBuilder {
         guard displayMode == .lyrics, let lyrics, lyrics.isSynced,
               let snapshot = channelSnapshot, let track = snapshot.track else { return nil }
         let timed = lyrics.lines.filter { $0.timeMs != nil }
-        let position = LyricsEngine.position(in: lyrics, atMs: snapshot.progress(at: date), durationMs: track.durationMs)
+        let position = LyricsEngine.position(in: lyrics, atMs: lyricMs(snapshot, at: date), durationMs: track.durationMs)
         return RollingLyrics(lines: timed.map(\.text), index: position.index ?? -1)
     }
 
     /// 0…1 through the current lyric line, for word highlight and typewriter.
     func lineProgress(at date: Date) -> Double {
         guard let lyrics, let snapshot = channelSnapshot, let track = snapshot.track else { return 0 }
-        return LyricsEngine.position(in: lyrics, atMs: snapshot.progress(at: date), durationMs: track.durationMs).lineProgress
+        return LyricsEngine.position(in: lyrics, atMs: lyricMs(snapshot, at: date), durationMs: track.durationMs).lineProgress
     }
 
     /// Lyric schedule and song end, for widget timeline entries.
@@ -178,7 +194,7 @@ struct ScreenStateBuilder {
         let remaining = Double(track.durationMs - snapshot.progress(at: date)) / 1000
         let endsAt = date.addingTimeInterval(max(remaining, 0) + 2)
         guard displayMode == .lyrics, let lyrics else { return ([], endsAt) }
-        return (LyricsEngine.schedule(lyrics: lyrics, snapshot: snapshot, now: date), endsAt)
+        return (LyricsEngine.schedule(lyrics: lyrics, snapshot: snapshot, now: date, offsetMs: lyricsOffsetMs), endsAt)
     }
 }
 

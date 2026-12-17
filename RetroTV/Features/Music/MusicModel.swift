@@ -25,7 +25,12 @@ final class MusicModel {
             Task { await refreshNow() }
         }
     }
-    private(set) var snapshot: PlaybackSnapshot?
+    private(set) var snapshot: PlaybackSnapshot? {
+        didSet { if snapshot != oldValue { clock.ingest(snapshot) } }
+    }
+    /// Smooth local playback position for lyrics (see `PlaybackClock`). Fed by
+    /// every Spotify reading: App Remote pushes, polls and demo playback.
+    private(set) var clock = PlaybackClock()
     private(set) var lyrics: Lyrics?
     private(set) var lastError: String?
 

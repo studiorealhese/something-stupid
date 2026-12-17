@@ -118,6 +118,12 @@ final class RetroTVUITests: XCTestCase {
         lyrics.tap()
         XCTAssertTrue(app.descendants(matching: .any)["studio.lyricsScripts"].firstMatch.waitForExistence(timeout: 3),
                       "every script is previewed")
+        let later = app.buttons["studio.lyricsOffset.later"]
+        XCTAssertTrue(later.waitForExistence(timeout: 3), "lyrics timing control")
+        later.tap(); later.tap()
+        XCTAssertTrue(app.staticTexts["studio.lyricsOffset.value"].label.contains("+0.2"),
+                      "offset shows +0.2 s, got \(app.staticTexts["studio.lyricsOffset.value"].label)")
+        app.buttons["studio.lyricsOffset.reset"].tap()
         shot(app, "lyrics-languages")
         app.swipeUp()
         shot(app, "lyrics-languages-scrolled")

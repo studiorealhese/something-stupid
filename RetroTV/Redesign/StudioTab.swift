@@ -349,6 +349,7 @@ private struct StylePicker: View {
                 .accessibilityIdentifier("studio.lyricStyles")
                 Text("11 styles (karaoke, rolling, typewriter, neon, colour pop…) with size, position, alignment, colours, transition and contrast. Shown on every device and in the widget.")
                     .font(Y2K.body(13)).foregroundStyle(Y2K.soft)
+                LyricsOffsetControl()
                 LyricScriptCheck(look: customization.currentLook, style: customization.lyricsStyle)
             }
         }
@@ -556,5 +557,49 @@ struct LyricScriptCheck: View {
         s.position = .center
         s.showNextLine = false
         return s
+    }
+}
+
+/// Manual lyrics timing: -5 s … +5 s in 0.1 s steps (positive = later).
+struct LyricsOffsetControl: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let customization = app.customization
+        let ms = customization.lyricsOffsetMs
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("LYRICS TIMING").font(Y2K.label(11)).foregroundStyle(Y2K.soft)
+                Spacer()
+                Text(LyricsOffset.label(ms)).font(Y2K.label(12))
+                    .accessibilityIdentifier("studio.lyricsOffset.value")
+            }
+            HStack(spacing: 8) {
+                Button("−0.1") { customization.setLyricsOffset(ms - LyricsOffset.step) }
+                    .buttonStyle(.y2kChip).accessibilityIdentifier("studio.lyricsOffset.earlier")
+                    .accessibilityLabel("Lyrics earlier")
+                Slider(value: Binding(get: { Double(ms) },
+                                      set: { customization.setLyricsOffset(Int($0)) }),
+                       in: Double(LyricsOffset.range.lowerBound)...Double(LyricsOffset.range.upperBound),
+                       step: Double(LyricsOffset.step))
+                    .tint(Y2K.ink)
+                    .accessibilityLabel("Lyrics offset")
+                    .accessibilityValue(LyricsOffset.label(ms))
+                Button("+0.1") { customization.setLyricsOffset(ms + LyricsOffset.step) }
+                    .buttonStyle(.y2kChip).accessibilityIdentifier("studio.lyricsOffset.later")
+                    .accessibilityLabel("Lyrics later")
+            }
+            HStack {
+                Text("Lyrics early? Move right. Late? Move left.").font(Y2K.body(12)).foregroundStyle(Y2K.soft)
+                Spacer()
+                if ms != 0 {
+                    Button("Reset") { customization.setLyricsOffset(0) }
+                        .buttonStyle(.y2kChip).accessibilityIdentifier("studio.lyricsOffset.reset")
+                }
+            }
+        }
+        .padding(.top, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("studio.lyricsOffset")
     }
 }
