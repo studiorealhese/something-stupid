@@ -717,3 +717,40 @@ grant execute on function
 to authenticated;
 -- Used inside RLS policies, so authenticated must be able to call them.
 grant execute on function public.is_connected(uuid, uuid), public.is_blocked(uuid, uuid), public._me() to authenticated;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Drop photos (Storage). Private bucket; JPEGs up to 2 MB.
+-- Path: <sender uid>/<uuid>.jpg. The sender can upload into their own
+-- folder only. A photo can be read by its sender, and by the recipient of
+-- a Drop from that sender whose design lists the path in "photoPaths".
+-- Safe to re-run.
+-- ─────────────────────────────────────────────────────────────────────────
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('drop-photos', 'drop-photos', false, 2097152, array['image/jpeg'])
+on conflict (id) do update
+  set public = false, file_size_limit = 2097152, allowed_mime_types = array['image/jpeg'];
+
+drop policy if exists "drop photos: upload own" on storage.objects;
+create policy "drop photos: upload own" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'drop-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "drop photos: read sender or recipient" on storage.objects;
+create policy "drop photos: read sender or recipient" on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'drop-photos' and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or exists (
+        select 1 from public.mixtapes m
+        where m.recipient = auth.uid()
+          and m.sender::text = (storage.foldername(name))[1]
+          and (m.design -> 'photoPaths') ? name
+      )
+    )
+  );
+
+drop policy if exists "drop photos: delete own" on storage.objects;
+create policy "drop photos: delete own" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'drop-photos' and (storage.foldername(name))[1] = auth.uid()::text);
