@@ -403,7 +403,7 @@ final class RetroTVUITests: XCTestCase {
         app.buttons["cd.finish.holographic"].tap()
         pause(0.8)
         shot(app, "49-burn-studio")
-        app.buttons["cd.previewToggle"].buttons["Disc"].tap()
+        app.buttons["Disc"].firstMatch.tap()
         pause(0.6)
         shot(app, "50-burn-disc")
         app.swipeUp()
