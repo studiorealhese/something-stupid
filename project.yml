@@ -85,6 +85,7 @@ targets:
         SpotifyClientID: $(SPOTIFY_CLIENT_ID)
         SupabaseURL: $(SUPABASE_URL)
         SupabaseAnonKey: $(SUPABASE_ANON_KEY)
+        SupabasePublishableKey: $(SUPABASE_PUBLISHABLE_KEY)
         BGTaskSchedulerPermittedIdentifiers:
           - com.studiorealhese.retrotv.refresh
         UIBackgroundModes:

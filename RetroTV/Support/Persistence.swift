@@ -120,7 +120,13 @@ enum AppConfig {
         guard !raw.isEmpty, let url = URL(string: raw), url.scheme == "https" else { return nil }
         return url
     }
-    static var supabaseAnonKey: String { string("SupabaseAnonKey") }
+    /// The public client key: a new-style publishable key (`sb_publishable_…`)
+    /// when set, else the legacy anon JWT. Never a secret / service_role key.
+    static var supabaseAnonKey: String {
+        let publishable = string("SupabasePublishableKey")
+        let key = publishable.isEmpty ? string("SupabaseAnonKey") : publishable
+        return SupabaseKey.isSafeClientKey(key) ? key : ""
+    }
 
     static var isSpotifyConfigured: Bool { !spotifyClientID.isEmpty }
     static var isBackendConfigured: Bool { supabaseURL != nil && !supabaseAnonKey.isEmpty }
@@ -132,5 +138,34 @@ enum AppConfig {
         let value = (Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         // An unexpanded build setting means "not set".
         return value.hasPrefix("$(") ? "" : value
+    }
+}
+
+/// Supabase client keys. Two formats exist: legacy JWT keys (anon /
+/// service_role) and newer opaque keys (`sb_publishable_…` / `sb_secret_…`).
+/// Both kinds of *public* key go only in the `apikey` header; the signed-in
+/// user's own JWT goes in `Authorization`. A secret key must never ship.
+enum SupabaseKey {
+    enum Kind: Equatable { case publishable, legacyAnon, secret, unknown }
+
+    static func kind(_ key: String) -> Kind {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if key.hasPrefix("sb_publishable_") { return .publishable }
+        if key.hasPrefix("sb_secret_") { return .secret }
+        let parts = key.split(separator: ".")
+        guard parts.count == 3 else { return .unknown }
+        var payload = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while payload.count % 4 != 0 { payload += "=" }
+        guard let data = Data(base64Encoded: payload),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let role = json["role"] as? String else { return .unknown }
+        return role == "anon" ? .legacyAnon : .secret
+    }
+
+    static func isSafeClientKey(_ key: String) -> Bool {
+        switch kind(key) {
+        case .publishable, .legacyAnon: return true
+        case .secret, .unknown: return false
+        }
     }
 }

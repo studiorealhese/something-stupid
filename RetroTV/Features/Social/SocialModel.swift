@@ -304,13 +304,9 @@ final class SocialModel {
 
     /// Downscales and uploads a photo for a Drop; returns its storage path.
     func uploadDropPhoto(_ imageData: Data) async throws -> String {
-        guard let image = MediaLibrary.decode(imageData, maxPixel: 1600),
-              var jpeg = SharedWidgetStore.jpegData(image, quality: 0.8) else {
+        let compressed = await Task.detached(priority: .userInitiated) { DropPhotoCompressor.compress(imageData) }.value
+        guard let jpeg = compressed?.jpeg else {
             throw SocialError.invalidMixtape("That photo couldn't be opened.")
-        }
-        if jpeg.count > 1_900_000, let small = MediaLibrary.decode(imageData, maxPixel: 1100),
-           let smaller = SharedWidgetStore.jpegData(small, quality: 0.7) {
-            jpeg = smaller
         }
         let path = try await backend.uploadDropPhoto(jpeg)
         try? Self.cachePhoto(jpeg, path: path)

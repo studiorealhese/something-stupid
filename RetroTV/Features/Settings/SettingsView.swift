@@ -11,29 +11,29 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Section {
-                    KitHeader(title: "Settings", subtitle: "Make your TV feel right.")
+                    Y2KTitle(title: "Settings")
                         .listRowBackground(Color.clear)
                 }
                 Section {
-                    row("My television", "Colours, patterns and stickers") { StudioView() }
-                    row("Lyrics", app.customization.lyricsStyle.preset.displayName) { LyricsStyleView() }
-                    row("Background", app.customization.screenBackground.kind.displayName) { BackgroundEditorView() }
-                    row("Widget", app.customization.widgetMode.displayName) { WidgetSettingsView() }
-                        .accessibilityIdentifier("settings.widget")
                     row("Spotify", spotifySubtitle) { SpotifyConnectView() }
-                    row("Friends", "\(app.social.connections.count) connected") { AccountView() }
+                    row("Your account", "Name, friends: \(app.social.connections.count)") { AccountView() }
                     row("Same frequency", sameFrequencySubtitle) { SameFrequencySettingsView() }
                         .accessibilityIdentifier("settings.sameFrequency")
                     row("Privacy", "Sharing, blocked people, your data") { PrivacyView() }
                     row("Accessibility", "Motion and haptics") { AccessibilitySettingsView() }
                 }
+                Section {
+                    Text("Touch and hold your Home Screen, tap Edit → Add Widget, search “Something Stupid” and pick the small or medium size. Your device and stickers from Studio appear automatically. iOS decides when widgets refresh, so the song can lag behind by a few minutes.")
+                        .font(.footnote)
+                } header: {
+                    Text("Home Screen widget")
+                }
                 Section("About") {
-                    NavigationLink("How the floating effect works") { FloatingLimitationsView() }
                     NavigationLink("Diagnostics") { DiagnosticsView() }
                         .accessibilityIdentifier("settings.diagnostics")
                     LabeledContent("Version", value: Self.versionString)
                     if app.social.isDemoBackend {
-                        Text("Demo mode: no server is connected in this build. Friends, notes and gifts are simulated on this iPhone.")
+                        Text("Demo mode: no server is connected in this build. Friends and Drops are simulated on this iPhone.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }

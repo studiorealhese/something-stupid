@@ -118,8 +118,12 @@ struct FriendDetailView: View {
         let friend = app.social.friend(friendID)
         VStack(alignment: .leading, spacing: 16) {
             KitHeader(title: friend?.displayName ?? "Friend", subtitle: friend?.isDemo == true ? "Demo friend" : nil)
-            Button("Write a note") { app.router.present(.compose(friendID)) }.buttonStyle(.kitPrimary)
-            Button("Make a mixtape") { app.router.present(.mixtape(friendID)) }.buttonStyle(.kitSecondary)
+            Button("Send a Drop") {
+                app.router.dropRecipient = friendID
+                app.router.tab = .drops
+                dismiss()
+            }
+            .buttonStyle(.kitPrimary)
             Button("Remove friend") { confirmRemove = true }.buttonStyle(.kitSecondary)
             Button("Block", role: .destructive) { confirmBlock = true }
                 .frame(maxWidth: .infinity, minHeight: 44)

@@ -6,6 +6,12 @@ import SwiftUI
 struct FriendsTab: View {
     @Environment(AppModel.self) private var app
     @Environment(AppRouter.self) private var router
+    @State private var addOptions = false
+    @State private var inviting = false
+    @State private var enteringCode = false
+    @State private var managing: ManagedFriend?
+
+    struct ManagedFriend: Identifiable { let id: String }
 
     var body: some View {
         ScrollView {
@@ -13,7 +19,7 @@ struct FriendsTab: View {
                 HStack(alignment: .bottom) {
                     Y2KTitle(title: "Friends", kicker: app.social.isDemoBackend ? "Demo friends" : nil)
                     Button {
-                        router.present(.channels)
+                        addOptions = true
                     } label: {
                         Image(systemName: "person.badge.plus").font(.system(size: 17, weight: .bold))
                             .frame(width: 44, height: 44).overlay(Circle().stroke(Y2K.ink, lineWidth: Y2K.line))
@@ -31,6 +37,9 @@ struct FriendsTab: View {
                             ForEach(Array(sortedFriends.enumerated()), id: \.element.id) { index, connection in
                                 if index > 0 { Rectangle().fill(Y2K.ink.opacity(0.15)).frame(height: 1) }
                                 FriendRow(friend: connection.friend, now: context.date)
+                                    .contextMenu {
+                                        Button("Manage \(connection.friend.displayName)") { managing = ManagedFriend(id: connection.id) }
+                                    }
                             }
                         }
                     }
@@ -41,6 +50,15 @@ struct FriendsTab: View {
             .padding(20)
         }
         .refreshable { await app.social.refreshAll() }
+        .confirmationDialog("Add a friend", isPresented: $addOptions) {
+            Button("Invite with a link") { inviting = true }
+            Button("Enter a code") { enteringCode = true }
+        }
+        .sheet(isPresented: $inviting) { InviteView().environment(app) }
+        .sheet(isPresented: $enteringCode) { EnterCodeView().environment(app) }
+        .sheet(item: $managing) { friend in
+            NavigationStack { FriendDetailView(friendID: friend.id) }.environment(app).environment(router)
+        }
         .task { await app.social.refreshAll() }
     }
 
@@ -66,7 +84,7 @@ struct FriendsTab: View {
             Text("No friends yet.").font(Y2K.display(22))
             Text("Invite someone with a link. You'll see what they play only if they choose to share it.")
                 .font(Y2K.body(15)).foregroundStyle(Y2K.soft)
-            Button("Invite a friend") { router.present(.channels) }
+            Button("Invite a friend") { inviting = true }
                 .buttonStyle(.y2k)
                 .accessibilityIdentifier("friends.invite")
         }

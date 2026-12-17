@@ -21,11 +21,15 @@ $25/month if that becomes a problem. Nothing is paid until you choose it.
 1. Create a project at supabase.com (choose a region near your testers).
 2. Authentication → Sign In / Providers → enable **Allow anonymous sign-ins**.
 3. SQL Editor → paste and run `backend/supabase/schema.sql`.
-4. Project Settings → API: copy the **Project URL** and the **anon public** key.
-   Never use the `service_role` key in the app.
+4. Project Settings → API Keys: copy the **Project URL** and either the new
+   **publishable** key (`sb_publishable_…`) or the legacy **anon** key (a JWT).
+   Never use a `sb_secret_…` or `service_role` key: the app ignores them and
+   the TestFlight build refuses them.
 5. Codemagic → Teams/App → Environment variables, group `retrotv_signing`:
    - `SUPABASE_URL` = project URL (https://…supabase.co)
-   - `SUPABASE_ANON_KEY` = anon key
+   - `SUPABASE_PUBLISHABLE_KEY` = publishable key, **or** `SUPABASE_ANON_KEY` = legacy anon key
+     (the publishable key wins when both are set). Either way the key only goes
+     in the `apikey` header; the signed-in user's own token goes in `Authorization`.
 6. Rebuild. The values are written into Info.plist at build time and are not
    in source control. The anon key is designed to be public; RLS protects data.
 
@@ -34,7 +38,10 @@ $25/month if that becomes a problem. Nothing is paid until you choose it.
 Display name, connections, invitations, blocks, notes, gifts, mixtapes
 (title, dedication, case design and the Spotify song list), sticker
 ownership, and (only when "Share my listening" is on) the current track.
-Photos, videos, Home Screen screenshots, wallpaper crops, custom stickers and
+Drop photos are uploaded to the private `drop-photos` bucket (resized to at
+most 1600 px, about 600 KB, with location and camera metadata removed);
+only the sender and the recipient can read them, and deleting the account
+deletes them. Other photos, videos, Home Screen screenshots, wallpaper crops, custom stickers and
 Spotify tokens never leave the device. `delete_account()` deletes the auth
 user; foreign keys cascade to every row the user owns.
 

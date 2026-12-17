@@ -57,7 +57,11 @@ struct DropsTab: View {
             flow = DropFlowRequest(mode: .check)
         } else if let recipient = router.dropRecipient {
             router.dropRecipient = nil
-            composer = ComposerRequest(recipientID: recipient)
+            // Let a sheet that sent us here finish closing first.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(450))
+                composer = ComposerRequest(recipientID: recipient)
+            }
         }
     }
 

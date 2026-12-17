@@ -177,9 +177,19 @@ workflows:
       - name: Require the real backend (no demo-only TestFlight builds)
         script: |
           set -euo pipefail
-          if [ -z "${SUPABASE_URL:-}" ] || [ -z "${SUPABASE_ANON_KEY:-}" ]; then
-            echo "SUPABASE_URL / SUPABASE_ANON_KEY are missing from the retrotv_signing group." && exit 1
+          KEY="${SUPABASE_PUBLISHABLE_KEY:-${SUPABASE_ANON_KEY:-}}"
+          if [ -z "${SUPABASE_URL:-}" ] || [ -z "$KEY" ]; then
+            echo "SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (or legacy SUPABASE_ANON_KEY) must be in retrotv_signing." && exit 1
           fi
+          case "$KEY" in
+            sb_publishable_*) echo "Key: publishable" ;;
+            sb_secret_*) echo "Refusing a SECRET key in the app. Use the publishable/anon key." && exit 1 ;;
+            *.*.*)
+              ROLE=$(python3 -c 'import sys,json,base64;p=sys.argv[1].split(".")[1];p+="="*(-len(p)%4);print(json.loads(base64.urlsafe_b64decode(p)).get("role",""))' "$KEY" 2>/dev/null || true)
+              [ "$ROLE" = "anon" ] || { echo "Refusing this JWT key (role: ${ROLE:-unknown}). Use the anon key." && exit 1; }
+              echo "Key: legacy anon" ;;
+            *) echo "Unrecognised Supabase key format." && exit 1 ;;
+          esac
           case "$SUPABASE_URL" in https://*.supabase.co) ;; *) echo "SUPABASE_URL must look like https://xxxx.supabase.co" && exit 1;; esac
           echo "Supabase configured: ${SUPABASE_URL%%.supabase.co}.supabase.co"
       - name: Build signed IPA
