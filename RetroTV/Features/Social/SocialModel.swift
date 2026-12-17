@@ -302,6 +302,42 @@ final class SocialModel {
         onChange?()
     }
 
+    /// Downscales and uploads a photo for a Drop; returns its storage path.
+    func uploadDropPhoto(_ imageData: Data) async throws -> String {
+        guard let image = MediaLibrary.decode(imageData, maxPixel: 1600),
+              var jpeg = SharedWidgetStore.jpegData(image, quality: 0.8) else {
+            throw SocialError.invalidMixtape("That photo couldn't be opened.")
+        }
+        if jpeg.count > 1_900_000, let small = MediaLibrary.decode(imageData, maxPixel: 1100),
+           let smaller = SharedWidgetStore.jpegData(small, quality: 0.7) {
+            jpeg = smaller
+        }
+        let path = try await backend.uploadDropPhoto(jpeg)
+        try? Self.cachePhoto(jpeg, path: path)
+        return path
+    }
+
+    /// A Drop photo: from this phone's cache, else downloaded once and kept,
+    /// so saved Drops reopen offline.
+    func dropPhoto(path: String) async throws -> Data {
+        if let cached = try? Data(contentsOf: Self.photoCacheURL(path)) { return cached }
+        let data = try await backend.dropPhoto(path: path)
+        try? Self.cachePhoto(data, path: path)
+        return data
+    }
+
+    private static func photoCacheURL(_ path: String) -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DropPhotos", isDirectory: true)
+        return base.appendingPathComponent(path.replacingOccurrences(of: "/", with: "_"))
+    }
+
+    private static func cachePhoto(_ data: Data, path: String) throws {
+        let url = photoCacheURL(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
     func open(_ mixtape: Mixtape) async throws -> Mixtape {
         let opened = try await backend.openMixtape(mixtape.id)
         if let index = mixtapes.firstIndex(where: { $0.id == mixtape.id }) { mixtapes[index] = opened }

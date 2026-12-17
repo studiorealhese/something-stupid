@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// Make a Drop: any mix of a message, a song / songs or a playlist, and
@@ -22,6 +23,18 @@ struct DropComposerView: View {
     @State private var error: String?
     @State private var sent = false
     @State private var idempotencyKey = UUID().uuidString
+    @State private var photoPicks: [PhotosPickerItem] = []
+    /// Picked photos (original data), in order.
+    @State private var photos: [PickedPhoto] = []
+    /// Already uploaded, so a retried send doesn't upload twice.
+    @State private var uploaded: [UUID: String] = [:]
+    @State private var progress: String?
+
+    struct PickedPhoto: Identifiable {
+        let id = UUID()
+        let data: Data
+        let preview: UIImage
+    }
 
     private static let maxScreenMessage = 300
 
@@ -115,9 +128,52 @@ struct DropComposerView: View {
             }
         }
 
-        section("PHOTOS") {
-            Text("Photos in Drops are coming in a later build.").font(Y2K.body(13)).foregroundStyle(Y2K.soft)
+        section("PHOTOS · \(photos.count)/\(MixtapeDesign.maxPhotos)") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(photos) { photo in
+                        Image(uiImage: photo.preview).resizable().scaledToFill()
+                            .frame(width: 84, height: 84).clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Y2K.ink, lineWidth: 1))
+                            .overlay(alignment: .topTrailing) {
+                                Button {
+                                    photos.removeAll { $0.id == photo.id }
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill").font(.system(size: 20)).symbolRenderingMode(.palette)
+                                        .foregroundStyle(Y2K.paper, Y2K.ink)
+                                }
+                                .buttonStyle(.plain).padding(3)
+                                .accessibilityLabel("Remove photo")
+                            }
+                    }
+                    if photos.count < MixtapeDesign.maxPhotos {
+                        PhotosPicker(selection: $photoPicks, maxSelectionCount: MixtapeDesign.maxPhotos - photos.count,
+                                     matching: .images) {
+                            Image(systemName: "plus").font(.system(size: 22, weight: .bold))
+                                .frame(width: 84, height: 84)
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Y2K.ink, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                        }
+                        .accessibilityLabel("Add photos")
+                        .accessibilityIdentifier("composer.photos")
+                    }
+                }
+            }
+            Text("Only you and your friend can see Drop photos.").font(Y2K.body(12)).foregroundStyle(Y2K.soft)
         }
+        .onChange(of: photoPicks) { _, picks in
+            guard !picks.isEmpty else { return }
+            Task {
+                for item in picks where photos.count < MixtapeDesign.maxPhotos {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                        let preview = image.preparingThumbnail(of: CGSize(width: 240, height: 240)) ?? image
+                        photos.append(PickedPhoto(data: data, preview: preview))
+                    }
+                }
+                photoPicks = []
+            }
+        }
+
+        if let progress { Text(progress).font(Y2K.label(11)).foregroundStyle(Y2K.soft) }
 
         if let error { Text(error).font(Y2K.body(14)).accessibilityIdentifier("composer.error") }
 
@@ -214,7 +270,7 @@ struct DropComposerView: View {
 
     private var canSend: Bool {
         recipientID != nil && (!message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !tracks.isEmpty
-                               || !playlistLink.trimmingCharacters(in: .whitespaces).isEmpty || !stickers.isEmpty)
+                               || !playlistLink.trimmingCharacters(in: .whitespaces).isEmpty || !stickers.isEmpty || !photos.isEmpty)
     }
 
     private func search() async {
@@ -253,7 +309,22 @@ struct DropComposerView: View {
         draft.design.dropPalette = palette
         draft.design.dropFont = font
         draft.design.dropVersion = 1
+        defer { progress = nil }
         do {
+            // Check everything else first, so a bad playlist link doesn't
+            // upload photos for nothing.
+            draft.design.photoPaths = photos.map { _ in "pending" }
+            _ = try MixtapeRules.validate(draft)
+            var paths: [String] = []
+            for (index, photo) in photos.enumerated() {
+                if let done = uploaded[photo.id] { paths.append(done); continue }
+                progress = "UPLOADING PHOTO \(index + 1) OF \(photos.count)…"
+                let path = try await app.social.uploadDropPhoto(photo.data)
+                uploaded[photo.id] = path
+                paths.append(path)
+            }
+            progress = "SENDING…"
+            draft.design.photoPaths = paths
             let clean = try MixtapeRules.validate(draft)
             _ = try await app.social.sendMixtape(clean, to: recipientID, idempotencyKey: idempotencyKey)
             sent = true

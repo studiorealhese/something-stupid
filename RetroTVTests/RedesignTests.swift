@@ -144,3 +144,15 @@ final class RedesignTests: XCTestCase {
         XCTAssertEqual(tape.dropMessage, "for you")
     }
 }
+
+extension RedesignTests {
+    func testPhotoOnlyDropAndPhotoLimits() throws {
+        var d = MixtapeDraft(); d.title = "A Drop"; d.design.dropVersion = 1
+        d.design.photoPaths = ["abc/1.jpg"]
+        XCTAssertEqual(try MixtapeRules.validate(d).design.photoPaths, ["abc/1.jpg"])
+        d.design.photoPaths = ["abc/../x.jpg"]
+        XCTAssertThrowsError(try MixtapeRules.validate(d))
+        d.design.photoPaths = (0...4).map { "abc/\($0).jpg" }
+        XCTAssertThrowsError(try MixtapeRules.validate(d), "at most four photos")
+    }
+}

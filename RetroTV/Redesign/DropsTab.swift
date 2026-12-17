@@ -146,6 +146,7 @@ private struct DropRow: View {
         else if drop.tracks.count == 1, let t = drop.tracks.first { parts.append(t.title) }
         else if drop.tracks.count > 1 { parts.append("\(drop.tracks.count) songs") }
         if !drop.dropMessage.isEmpty { parts.append("Message") }
+        if !drop.design.photoPaths.isEmpty { parts.append("Photos") }
         if !drop.design.giftStickers.isEmpty { parts.append("Stickers") }
         return parts.joined(separator: " · ")
     }
@@ -503,6 +504,8 @@ struct DropViewer: View {
                         .accessibilityIdentifier("drop.message")
                 }
 
+                if !drop.design.photoPaths.isEmpty { DropPhotosView(paths: drop.design.photoPaths) }
+
                 if drop.hasMusic || drop.hasDemoMusicOnly { musicSection }
 
                 if !drop.design.giftStickers.isEmpty {
@@ -618,4 +621,70 @@ struct DropViewer: View {
 
 extension DropFlowView.MusicStatus {
     var isPlaying: Bool { if case .playing = self { return true } else { return false } }
+}
+
+/// A Drop's photos, loaded from the server once and then kept on this phone.
+struct DropPhotosView: View {
+    let paths: [String]
+    @Environment(AppModel.self) private var app
+    @State private var images: [String: UIImage] = [:]
+    @State private var failed: Set<String> = []
+    @State private var expanded: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("PHOTOS").font(Y2K.label(11)).foregroundStyle(Y2K.soft)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(paths, id: \.self) { path in
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 14).stroke(Y2K.ink, lineWidth: 1)
+                            if let image = images[path] {
+                                Image(uiImage: image).resizable().scaledToFill()
+                                    .frame(width: 220, height: 220).clipShape(RoundedRectangle(cornerRadius: 14))
+                                    .onTapGesture { expanded = path }
+                            } else if failed.contains(path) {
+                                VStack(spacing: 6) {
+                                    Text("Couldn't load").font(Y2K.label(10))
+                                    Button("Retry") { Task { await load(path) } }.buttonStyle(.y2kChip)
+                                }
+                            } else {
+                                ProgressView()
+                            }
+                        }
+                        .frame(width: 220, height: 220)
+                        .accessibilityLabel("Photo")
+                    }
+                }
+            }
+        }
+        .accessibilityIdentifier("drop.photos")
+        .task { for path in paths where images[path] == nil { await load(path) } }
+        .fullScreenCover(item: Binding(get: { expanded.map(ExpandedPhoto.init) }, set: { expanded = $0?.id })) { item in
+            ZStack(alignment: .topTrailing) {
+                Color.black.ignoresSafeArea()
+                if let image = images[item.id] {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                Button { expanded = nil } label: {
+                    Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
+                        .frame(width: 44, height: 44).overlay(Circle().stroke(.white, lineWidth: 1.5))
+                }
+                .padding()
+                .accessibilityLabel("Close photo")
+            }
+        }
+    }
+
+    private struct ExpandedPhoto: Identifiable { let id: String }
+
+    private func load(_ path: String) async {
+        failed.remove(path)
+        do {
+            let data = try await app.social.dropPhoto(path: path)
+            if let image = UIImage(data: data) { images[path] = image } else { failed.insert(path) }
+        } catch {
+            failed.insert(path)
+        }
+    }
 }

@@ -348,4 +348,27 @@ final class LocalDemoBackend: SocialBackend {
         persist()
         return list[index]
     }
+
+    // MARK: Drop photos (kept on this phone in demo mode)
+
+    private static var photoDirectory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("demo-drop-photos", isDirectory: true)
+    }
+
+    func uploadDropPhoto(_ jpeg: Data) async throws -> String {
+        let me = try requireMe()
+        let name = "\(UUID().uuidString.lowercased()).jpg"
+        let dir = Self.photoDirectory.appendingPathComponent(me.id, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try jpeg.write(to: dir.appendingPathComponent(name))
+        return "\(me.id)/\(name)"
+    }
+
+    func dropPhoto(path: String) async throws -> Data {
+        _ = try requireMe()
+        guard !path.contains(".."), let data = try? Data(contentsOf: Self.photoDirectory.appendingPathComponent(path)) else {
+            throw SocialError.notFound
+        }
+        return data
+    }
 }

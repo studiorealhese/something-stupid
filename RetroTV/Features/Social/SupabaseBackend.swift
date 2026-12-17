@@ -358,6 +358,44 @@ final class SupabaseBackend: SocialBackend {
         return tape
     }
 
+    // MARK: Drop photos (Storage bucket "drop-photos", see schema.sql)
+
+    private static let photoBucket = "drop-photos"
+
+    func uploadDropPhoto(_ jpeg: Data) async throws -> String {
+        guard jpeg.count <= 2_000_000 else { throw SocialError.invalidMixtape("That photo is too large.") }
+        let token = try await validToken()
+        guard let uid = session?.userID else { throw SocialError.notSignedIn }
+        let path = "\(uid)/\(UUID().uuidString.lowercased()).jpg"
+        var request = URLRequest(url: baseURL.appendingPathComponent("storage/v1/object/\(Self.photoBucket)/\(path)"))
+        request.httpMethod = "POST"
+        request.setValue(anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        request.setValue("false", forHTTPHeaderField: "x-upsert")
+        request.httpBody = jpeg
+        let (data, response) = try await send(request)
+        switch response.statusCode {
+        case 200..<300: return path
+        case 401, 403: throw SocialError.server("Photo upload isn't allowed. Re-run schema.sql (drop-photos bucket).")
+        case 404: throw SocialError.server("The drop-photos bucket is missing on the server. Re-run schema.sql.")
+        default: throw SocialError.server(Self.serverMessage(data) ?? "Photo upload failed (\(response.statusCode)).")
+        }
+    }
+
+    func dropPhoto(path: String) async throws -> Data {
+        let token = try await validToken()
+        var request = URLRequest(url: baseURL.appendingPathComponent("storage/v1/object/authenticated/\(Self.photoBucket)/\(path)"))
+        request.setValue(anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await send(request)
+        guard (200..<300).contains(response.statusCode) else {
+            throw response.statusCode == 400 || response.statusCode == 404 ? SocialError.notFound
+                : SocialError.server("The photo couldn't be loaded (\(response.statusCode)).")
+        }
+        return data
+    }
+
     // MARK: Transport
 
     private func validToken() async throws -> String {

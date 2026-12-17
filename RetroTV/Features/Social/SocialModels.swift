@@ -331,9 +331,12 @@ struct MixtapeDesign: Codable, Hashable {
     /// How the message looks on the recipient's screen.
     var dropPalette: ScreenPalette?
     var dropFont: ScreenFont?
+    /// Uploaded Drop photos: storage paths "<sender uid>/<uuid>.jpg".
+    var photoPaths: [String] = []
 
     var isDrop: Bool { dropVersion != nil }
     static let maxGiftStickers = 5
+    static let maxPhotos = 4
 
     static let maxStickers = 3
     static let colorPresets: [TVColor] = ([0xFFFFFF, 0xDDDDDD, 0xA8A8A8, 0x555555, 0x2A2A2A, 0x111111] as [UInt32]).map { TVColor(hex: $0) }
@@ -346,7 +349,7 @@ struct MixtapeDesign: Codable, Hashable {
 
     enum CodingKeys: String, CodingKey {
         case format, shellColor, labelColor, stickerIDs, cdKind, finish, caseStyle, handwritten, letter, playlistURL, memories
-        case dropVersion, giftStickers, dropPalette, dropFont
+        case dropVersion, giftStickers, dropPalette, dropFont, photoPaths
     }
 
     init(from decoder: Decoder) throws {
@@ -366,6 +369,7 @@ struct MixtapeDesign: Codable, Hashable {
         giftStickers = (try? c.decodeIfPresent([String].self, forKey: .giftStickers)) ?? []
         dropPalette = try? c.decodeIfPresent(ScreenPalette.self, forKey: .dropPalette)
         dropFont = try? c.decodeIfPresent(ScreenFont.self, forKey: .dropFont)
+        photoPaths = (try? c.decodeIfPresent([String].self, forKey: .photoPaths)) ?? []
     }
 
     /// The Spotify playlist ID in a pasted link or URI, if it is one.
@@ -498,8 +502,14 @@ enum MixtapeRules {
             throw SocialError.invalidMixtape("A Drop holds up to \(MixtapeDesign.maxGiftStickers) stickers.")
         }
         clean.design.giftStickers = gifts
-        guard playlist != nil || !clean.tracks.isEmpty || !clean.design.letter.isEmpty || !gifts.isEmpty else {
-            throw SocialError.invalidMixtape("Add a song, a playlist, a message or a sticker.")
+        guard draft.design.photoPaths.count <= MixtapeDesign.maxPhotos,
+              draft.design.photoPaths.allSatisfy({ $0.count <= 120 && !$0.contains("..") }) else {
+            throw SocialError.invalidMixtape("A Drop holds up to \(MixtapeDesign.maxPhotos) photos.")
+        }
+        clean.design.photoPaths = draft.design.photoPaths
+        guard playlist != nil || !clean.tracks.isEmpty || !clean.design.letter.isEmpty || !gifts.isEmpty
+                || !clean.design.photoPaths.isEmpty else {
+            throw SocialError.invalidMixtape("Add a song, a playlist, a message, a photo or a sticker.")
         }
         clean.design.dropVersion = 1
         clean.design.format = .cd
@@ -600,6 +610,10 @@ protocol SocialBackend: AnyObject {
     func sendMixtape(_ draft: MixtapeDraft, to recipientID: String, idempotencyKey: String) async throws -> Mixtape
     func mixtapes() async throws -> [Mixtape]
     func openMixtape(_ id: String) async throws -> Mixtape
+    /// Uploads a JPEG for a Drop; returns its storage path.
+    func uploadDropPhoto(_ jpeg: Data) async throws -> String
+    /// Downloads a Drop photo the signed-in user may see.
+    func dropPhoto(path: String) async throws -> Data
 }
 
 enum SocialBackendKind: Equatable {
