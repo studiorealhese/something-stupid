@@ -25,36 +25,62 @@ struct StudioView: View {
     var focus: Section = .shape
     @State private var part: Part = .body
     @State private var browsingStickers = false
+    @State private var browsingDecor = false
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    Text("Customize your TV")
-                        .font(.system(size: 30, weight: .heavy, design: .rounded).italic())
+                    Text("Decorate")
+                        .font(.system(size: 32, weight: .bold))
+                        .tracking(-0.6)
                         .frame(maxWidth: .infinity)
                         .accessibilityAddTraits(.isHeader)
                     TVPreview().frame(height: 330)
 
-                    sectionTitle("TV shape").id(Section.shape)
-                    shapes
+                    sectionTitle("Console").id(Section.shape)
+                    devices
+                    if isStudio {
+                        sectionTitle("TV shape")
+                        shapes
+                    }
 
-                    sectionTitle("Color & finish").id(Section.finish)
-                    KitPillPicker(options: Part.allCases, selection: $part) { $0.rawValue }
-                    swatches(part == .screen ? TVAppearance.screenPresets : TVAppearance.bodyPresets, selected: currentColor, set: setColor)
+                    sectionTitle(isStudio ? "Color & finish" : "Finish").id(Section.finish)
+                    if isStudio {
+                        KitPillPicker(options: Part.allCases, selection: $part) { $0.rawValue }
+                    }
+                    swatches(part == .screen && isStudio ? TVAppearance.screenPresets : TVAppearance.bodyPresets, selected: currentColor, set: setColor)
                     ColorPicker("Any colour", selection: Binding(get: { currentColor.color }, set: { setColor(TVColor($0)) }), supportsOpacity: false)
-                        .font(.system(.body, design: .rounded))
-                    if part == .body {
-                        Text("Finish").font(.system(.subheadline, design: .rounded).weight(.semibold)).foregroundStyle(Theme.softInk)
+                        .font(.system(.body, design: .default))
+                    if !isStudio {
+                        Text("Colour tints the body only; the screen and chrome stay as they are.")
+                            .font(.footnote).foregroundStyle(Theme.softInk)
+                    }
+                    if part == .body && isStudio {
+                        Text("Finish").font(.system(.subheadline, design: .default).weight(.semibold)).foregroundStyle(Theme.softInk)
                         patterns
                         Toggle("Antenna", isOn: Binding(get: { app.customization.appearance.showsAntenna },
                                                         set: { app.customization.appearance.showsAntenna = $0 }))
-                            .font(.system(.body, design: .rounded))
+                            .font(.system(.body, design: .default))
                             .accessibilityIdentifier("studio.antenna")
                     }
 
                     sectionTitle("Stickers").id(Section.stickers)
                     stickerRow
+                    Button { browsingDecor = true } label: {
+                        HStack(spacing: 10) {
+                            ForEach(["accessory_lava_lamp", "accessory_plant", "accessory_books"], id: \.self) {
+                                Image($0).resizable().interpolation(.high).scaledToFit().frame(width: 44, height: 44)
+                            }
+                            Text("Room & accessories").font(.body.weight(.semibold))
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").foregroundStyle(Theme.softInk)
+                        }
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.fill))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("studio.decor")
 
                     Button("Reset look") {
                         var fresh = TVAppearance.default
@@ -75,12 +101,46 @@ struct StudioView: View {
         }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetCloseButton() } }
         .navigationDestination(isPresented: $browsingStickers) { StickerCollectionView() }
+        .navigationDestination(isPresented: $browsingDecor) { DecorView() }
         .kitSheet()
+    }
+
+    private var isStudio: Bool { app.customization.appearance.device == .studio }
+
+    /// "Choose your console": the glossy TV, the Dreamy devices and the layered TV.
+    private var devices: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(DeviceID.pickerOrder) { device in
+                    let selected = app.customization.appearance.device == device
+                    Button {
+                        app.customization.appearance.device = device
+                        if device != .studio { part = .body }
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(device.assetName).resizable().interpolation(.high).scaledToFit()
+                                .frame(width: 92, height: 92)
+                            Text(device.displayName).font(.caption.weight(selected ? .bold : .regular)).lineLimit(1)
+                        }
+                        .padding(10)
+                        .frame(width: 118)
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Theme.fill))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.ink, lineWidth: selected ? 2 : 0))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(device.displayName)
+                    .accessibilityHint(device.subtitle)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier("studio.device.\(device.rawValue)")
+                }
+            }
+            .padding(2)
+        }
     }
 
     private func sectionTitle(_ text: String) -> some View {
         Text(text)
-            .font(.system(.title3, design: .rounded).weight(.bold))
+            .font(.system(.title3, design: .default).weight(.bold))
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -93,11 +153,11 @@ struct StudioView: View {
                         VStack(spacing: 4) {
                             Image(shape.previewAssetName).resizable().interpolation(.high).scaledToFit()
                                 .frame(width: 84, height: 84)
-                            Text(shape.displayName).font(.system(.caption, design: .rounded).weight(selected ? .bold : .regular))
+                            Text(shape.displayName).font(.system(.caption, design: .default).weight(selected ? .bold : .regular))
                         }
                         .padding(8)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.ink, lineWidth: selected ? 3 : 1))
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.fill))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.ink, lineWidth: selected ? 2 : 0))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(shape.displayName) shape")
@@ -119,8 +179,7 @@ struct StudioView: View {
                 Image(systemName: "chevron.right").foregroundStyle(Theme.softInk)
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.ink, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.fill))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Stickers, \(app.customization.appearance.decorations.count) on your TV")
@@ -174,7 +233,7 @@ struct StudioView: View {
                 .frame(width: 64, height: 64)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.ink, lineWidth: selected ? 3 : 1))
-                Text(name).font(.system(.caption, design: .rounded))
+                Text(name).font(.system(.caption, design: .default))
             }
         }
         .buttonStyle(.plain)
@@ -203,7 +262,7 @@ struct DecorView: View {
                         } label: {
                             VStack(spacing: 6) {
                                 Image(item.assetName).resizable().interpolation(.high).scaledToFit().frame(width: 70, height: 70)
-                                Text(item.name).font(.system(.caption, design: .rounded)).foregroundStyle(Theme.softInk)
+                                Text(item.name).font(.system(.caption, design: .default)).foregroundStyle(Theme.softInk)
                             }
                             .frame(maxWidth: .infinity, minHeight: 110)
                             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.card))
@@ -260,7 +319,7 @@ struct BackgroundEditorView: View {
                         .accessibilityIdentifier("background.kind")
                     switch bg.kind {
                     case .plain:
-                        Text("The screen uses your TV's screen colour.").font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                        Text("The screen uses your TV's screen colour.").font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                     case .photos: photos(bg)
                     case .video: video(bg)
                     case .pattern: patterns(bg)
@@ -304,7 +363,7 @@ struct BackgroundEditorView: View {
 
     private func slider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(.subheadline, design: .rounded).weight(.semibold))
+            Text(title).font(.system(.subheadline, design: .default).weight(.semibold))
             Slider(value: value, in: range).accessibilityLabel(title)
         }
     }
@@ -324,7 +383,7 @@ struct BackgroundEditorView: View {
         }
         if bg.photos.count > 1 {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Change every \(Int(bg.slideshowInterval)) s").font(.system(.subheadline, design: .rounded).weight(.semibold))
+                Text("Change every \(Int(bg.slideshowInterval)) s").font(.system(.subheadline, design: .default).weight(.semibold))
                 Slider(value: binding(\.slideshowInterval), in: 3...60, step: 1).accessibilityLabel("Slideshow interval")
             }
         }
@@ -339,7 +398,7 @@ struct BackgroundEditorView: View {
             }
         }
         Text("Up to 60 seconds. Videos play silently on a loop in the app; the widget shows a still frame.")
-            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+            .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
     }
 
     private func patterns(_ bg: ScreenBackground) -> some View {
@@ -355,7 +414,7 @@ struct BackgroundEditorView: View {
                             .frame(width: 64, height: 50)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.ink, lineWidth: bg.pattern == pattern ? 3 : 1))
-                        Text(pattern.displayName).font(.system(.caption, design: .rounded))
+                        Text(pattern.displayName).font(.system(.caption, design: .default))
                     }
                 }
                 .buttonStyle(.plain)
@@ -385,7 +444,7 @@ struct BackgroundEditorView: View {
     private func addTile(label: String) -> some View {
         VStack(spacing: 4) {
             KitIcon(name: "plus", size: 20)
-            Text(label).font(.system(.caption, design: .rounded))
+            Text(label).font(.system(.caption, design: .default))
         }
         .foregroundStyle(Theme.ink)
         .frame(width: 96, height: 74)
@@ -507,7 +566,7 @@ struct CropEditorView: View {
             }
             .aspectRatio(CropMath.screenAspect, contentMode: .fit)
             HStack {
-                Text("Zoom").font(.system(.subheadline, design: .rounded))
+                Text("Zoom").font(.system(.subheadline, design: .default))
                 Slider(value: Binding(get: { zoom }, set: { zoom = $0; offset = CropMath.clampedOffset(offset, image: imageSize, frame: frameSize, zoom: $0) }), in: 1...5)
                     .accessibilityLabel("Zoom")
             }
@@ -568,7 +627,7 @@ struct LyricsStyleView: View {
                     .accessibilityAddTraits(app.customization.lyricsStyle.preset == preset ? .isSelected : [])
                     Divider()
                 }
-                Text("Customise").font(.system(.headline, design: .rounded))
+                Text("Customise").font(.system(.headline, design: .default))
                 labeled("Text size") { KitPillPicker(options: LyricsStyle.TextSize.allCases, selection: style(\.size)) { $0.displayName } }
                 labeled("Position") { KitPillPicker(options: LyricsStyle.Position.allCases, selection: style(\.position)) { $0.displayName } }
                 labeled("Alignment") { KitPillPicker(options: LyricsStyle.Alignment.allCases, selection: style(\.alignment)) { $0.displayName } }
@@ -588,9 +647,9 @@ struct LyricsStyleView: View {
                 Toggle("Show next line", isOn: style(\.showNextLine))
                 Toggle(isOn: $lrclibEnabled) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Lyrics for real songs (test)").font(.system(.body, design: .rounded).weight(.semibold))
+                        Text("Lyrics for real songs (test)").font(.system(.body, design: .default).weight(.semibold))
                         Text("Looks up synced lyrics on LRCLIB, a free community database. Only the song title, artist and length are sent.")
-                            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                            .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                     }
                 }
                 KitNotice(text: "Spotify doesn't share its lyrics with other apps. This test version uses LRCLIB; a licensed lyrics provider is needed before a public release. Not every song has synced lyrics.")
@@ -608,7 +667,7 @@ struct LyricsStyleView: View {
 
     private func labeled<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(.subheadline, design: .rounded).weight(.semibold))
+            Text(title).font(.system(.subheadline, design: .default).weight(.semibold))
             content()
         }
     }
@@ -637,9 +696,9 @@ struct WidgetStyleView: View {
                                 }
                                 .frame(height: 140)
                                 .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.ink, lineWidth: app.customization.widgetMode == mode ? 3 : 1))
-                                Text(mode.displayName).font(.system(.headline, design: .rounded))
+                                Text(mode.displayName).font(.system(.headline, design: .default))
                                 Text(mode == .floating ? "Blends into your wallpaper" : "A tidy square tile")
-                                    .font(.system(.caption, design: .rounded)).foregroundStyle(Theme.softInk)
+                                    .font(.system(.caption, design: .default)).foregroundStyle(Theme.softInk)
                             }
                         }
                         .buttonStyle(.plain)
@@ -651,9 +710,9 @@ struct WidgetStyleView: View {
                     Button("Set up the floating effect") { router.present(.widgetSetup) }
                         .buttonStyle(.kitPrimary)
                     Text("Uses a screenshot of your Home Screen, processed on this iPhone only.")
-                        .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                        .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                 } else {
-                    Text("Classic background").font(.system(.headline, design: .rounded))
+                    Text("Classic background").font(.system(.headline, design: .default))
                     KitPillPicker(options: ClassicBackground.Kind.allCases, selection: classic(\.kind)) { $0.displayName }
                     switch app.customization.classicBackground.kind {
                     case .color:

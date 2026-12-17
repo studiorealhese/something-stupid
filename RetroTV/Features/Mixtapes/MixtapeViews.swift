@@ -250,7 +250,7 @@ struct MixtapeComposerView: View {
 
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(.headline, design: .rounded))
+            Text(title).font(.system(.headline, design: .default))
             content()
         }
     }
@@ -264,7 +264,7 @@ struct MixtapeComposerView: View {
 
     private func colorRow(_ title: String, selection: Binding<TVColor>) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(.system(.subheadline, design: .rounded)).frame(width: 54, alignment: .leading)
+            Text(title).font(.system(.subheadline, design: .default)).frame(width: 54, alignment: .leading)
             ForEach(MixtapeDesign.colorPresets, id: \.self) { color in
                 Button { selection.wrappedValue = color } label: {
                     Circle().fill(color.color)
@@ -314,7 +314,7 @@ struct MixtapeComposerView: View {
     @ViewBuilder
     private var songList: some View {
         if draft.tracks.isEmpty {
-            Text("No songs yet.").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.softInk)
+            Text("No songs yet.").font(.system(.subheadline, design: .default)).foregroundStyle(Theme.softInk)
         }
         ForEach(Array(draft.tracks.enumerated()), id: \.element.id) { index, track in
             HStack(spacing: 10) {
@@ -360,9 +360,9 @@ struct MixtapeTrackLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(track.title).font(.system(.body, design: .rounded).weight(.semibold)).lineLimit(1)
+            Text(track.title).font(.system(.body, design: .default).weight(.semibold)).lineLimit(1)
             Text(track.isDemo ? "\(track.artist) · demo" : track.artist)
-                .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk).lineLimit(1)
+                .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk).lineLimit(1)
         }
     }
 }
@@ -510,7 +510,7 @@ struct MixtapeDetailView: View {
                     Button { Task { await unwrap() } } label: {
                         VStack(spacing: 12) {
                             Image("gift_box").resizable().interpolation(.high).scaledToFit().frame(maxWidth: 200)
-                            Text("Tap to unwrap").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.softInk)
+                            Text("Tap to unwrap").font(.system(.subheadline, design: .default)).foregroundStyle(Theme.softInk)
                         }
                         .frame(maxWidth: .infinity, minHeight: 280)
                     }
@@ -552,7 +552,7 @@ struct MixtapeDetailView: View {
             .disabled(isWorking)
             .accessibilityIdentifier("mixtape.openSpotify")
             Text("Makes a private playlist called “\(tape.title)” in your Spotify the first time, then opens it. The music plays in Spotify.")
-                .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
         }
         if let first = tape.spotifyTracks.first?.openURL {
             Button("Just open the first song") { openURL(first) }
@@ -563,7 +563,7 @@ struct MixtapeDetailView: View {
     private var trackList: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Side A · \(tape.tracks.count) song\(tape.tracks.count == 1 ? "" : "s") · \(Self.duration(tape.totalDurationMs))")
-                .font(.system(.headline, design: .rounded))
+                .font(.system(.headline, design: .default))
                 .padding(.bottom, 6)
             ForEach(Array(tape.tracks.enumerated()), id: \.element.id) { index, track in
                 HStack(spacing: 10) {

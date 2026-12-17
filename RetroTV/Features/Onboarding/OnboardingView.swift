@@ -73,17 +73,17 @@ private struct PermissionsStep: View {
                     if on { Task { await requestNotifications() } }
                 })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Notifications").font(.system(.body, design: .rounded).weight(.semibold))
-                        Text("Know when someone leaves a note").font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                        Text("Notifications").font(.system(.body, design: .default).weight(.semibold))
+                        Text("Know when someone leaves a note").font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                     }
                 }
                 .frame(minHeight: 52)
                 Divider()
                 Toggle(isOn: Binding(get: { app.social.shareListening }, set: { app.social.shareListening = $0 })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Share my listening").font(.system(.body, design: .rounded).weight(.semibold))
+                        Text("Share my listening").font(.system(.body, design: .default).weight(.semibold))
                         Text("Connected friends can see the song on your channel. Off by default.")
-                            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                            .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                     }
                 }
                 .frame(minHeight: 52)
@@ -127,7 +127,7 @@ private struct AccountStep: View {
                 .textContentType(.nickname)
                 .submitLabel(.done)
                 .focused($focused)
-                .font(.system(.title3, design: .rounded))
+                .font(.system(.title3, design: .default))
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.ink, lineWidth: 1.5))
@@ -174,7 +174,7 @@ private struct ExistingAccountStep: View {
             KitHeader(title: "Welcome back", subtitle: nil)
                 .padding(.top, 24)
             Text("In this test version your account lives on the iPhone where you created it. If you reinstalled the app or switched phones, create a new account and ask your friends to send you a new invitation.")
-                .font(.system(.body, design: .rounded))
+                .font(.system(.body, design: .default))
                 .foregroundStyle(Theme.ink)
             Spacer()
             Button("Create an account", action: onCreate).buttonStyle(.kitPrimary)

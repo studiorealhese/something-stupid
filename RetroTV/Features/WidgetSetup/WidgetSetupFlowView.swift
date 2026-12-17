@@ -47,7 +47,7 @@ struct WidgetSetupFlowView: View {
             }
         }
         .environment(model)
-        .fontDesign(.rounded)
+        .fontDesign(.default)
         .tint(Theme.ink)
         .onAppear { model.loadDeviceScreen() }
     }

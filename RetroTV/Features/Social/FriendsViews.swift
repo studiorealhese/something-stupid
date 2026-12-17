@@ -161,7 +161,7 @@ struct InviteView: View {
                         .accessibilityLabel("Invitation code \(invitation.code.map(String.init).joined(separator: " "))")
                         .accessibilityIdentifier("invite.code")
                     Text("Expires \(invitation.expiresAt.formatted(.relative(presentation: .named)))")
-                        .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                        .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 24)
@@ -262,7 +262,7 @@ struct InvitationView: View {
                 Image("envelope_open").resizable().interpolation(.high).scaledToFit().frame(maxWidth: 200).frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
                 Text("You'll be able to see what each other is listening to (when sharing is on) and exchange notes and gifts.")
-                    .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                    .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                 if let error { KitNotice(text: error, tone: .error) }
                 Spacer()
                 Button("Accept") { Task { await accept() } }
@@ -352,27 +352,27 @@ struct ListenTogetherView: View {
         let session = settings.detectionEnabled ? app.sameFrequency.session(for: channel.id) : nil
         return VStack(alignment: .leading, spacing: 8) {
             if let session, session.confidence.isConfirmed {
-                Label(settings.displayLabel, systemImage: "dot.radiowaves.left.and.right").font(.system(.headline, design: .rounded))
+                Label(settings.displayLabel, systemImage: "dot.radiowaves.left.and.right").font(.system(.headline, design: .default))
                 Text("You and \(channel.name) are on the same song at the same moment (about \(Self.seconds(session.lastDifferenceMs)) apart)\(session.confidence == .strong ? ", across \(session.trackIDs.count) songs" : ""). It's our estimate from what you both share, not an official Spotify Jam.")
             } else if session != nil {
-                Label("Tuning in…", systemImage: "antenna.radiowaves.left.and.right").font(.system(.headline, design: .rounded))
+                Label("Tuning in…", systemImage: "antenna.radiowaves.left.and.right").font(.system(.headline, design: .default))
                 Text("Same song, same spot. Checking for a few more seconds before your TVs show it.")
             } else if case .drift = reading {
-                Label("Same song, different spot", systemImage: "music.note").font(.system(.headline, design: .rounded))
+                Label("Same song, different spot", systemImage: "music.note").font(.system(.headline, design: .default))
                 Text("Tap Listen along to catch up to \(channel.name).")
             } else if case .match = reading, !settings.detectionEnabled {
-                Label("Same song, same spot", systemImage: "music.note").font(.system(.headline, design: .rounded))
+                Label("Same song, same spot", systemImage: "music.note").font(.system(.headline, design: .default))
                 Text("Same Frequency is off in Settings, so your TVs won't show it.")
             } else {
                 if let track = theirs?.track, theirs?.isPlaying == true {
-                    Label("\(channel.name) is playing", systemImage: "music.note").font(.system(.headline, design: .rounded))
+                    Label("\(channel.name) is playing", systemImage: "music.note").font(.system(.headline, design: .default))
                     Text("\(track.title) · \(track.artist)")
                 } else {
-                    Label("\(channel.name) isn't playing right now", systemImage: "moon.zzz").font(.system(.headline, design: .rounded))
+                    Label("\(channel.name) isn't playing right now", systemImage: "moon.zzz").font(.system(.headline, design: .default))
                 }
             }
         }
-        .font(.system(.subheadline, design: .rounded))
+        .font(.system(.subheadline, design: .default))
         .foregroundStyle(Theme.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -385,9 +385,9 @@ struct ListenTogetherView: View {
     @ViewBuilder
     private func listenAlong(theirs: PlaybackSnapshot?) -> some View {
         let following = app.listeningAlongWith == channel.id
-        Text("Listen along").font(.system(.title3, design: .rounded).weight(.bold))
+        Text("Listen along").font(.system(.title3, design: .default).weight(.bold))
         Text("Your Spotify follows \(channel.name): same song, same spot, and it keeps up when they skip. Works while this app is open. Needs Spotify Premium.")
-            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+            .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
         if channel.isDemo {
             KitNotice(text: "\(channel.name) is a demo friend, so there's no real Spotify to follow. Invite a real friend to try it.")
         } else if !app.music.isSpotifyConnected {
@@ -415,9 +415,9 @@ struct ListenTogetherView: View {
 
     @ViewBuilder
     private var jamSection: some View {
-        Text("Start a real Spotify Jam").font(.system(.title3, design: .rounded).weight(.bold))
+        Text("Start a real Spotify Jam").font(.system(.title3, design: .default).weight(.bold))
         Text("1. In Spotify, tap the speaker icon → Start a Jam.\n2. Tap Invite → Copy link.\n3. Come back and send it to \(channel.name) in a note.")
-            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+            .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
         HStack(spacing: 10) {
             Button("Open Spotify") { openURL(URL(string: "spotify:")!) }
                 .buttonStyle(.kitSecondary)
@@ -430,7 +430,7 @@ struct ListenTogetherView: View {
             .accessibilityIdentifier("together.sendJam")
         }
         Text("When you're both in the Jam, your TVs notice you're on the same frequency and the lyrics line up.")
-            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+            .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
     }
 }
 
@@ -475,16 +475,16 @@ struct SpotifyConnectView: View {
                 if let error = music.lastError { KitNotice(text: error, tone: .warning) }
                 Toggle(isOn: Binding(get: { music.demoMode }, set: { music.demoMode = $0 })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Demo songs").font(.system(.body, design: .rounded).weight(.semibold))
+                        Text("Demo songs").font(.system(.body, design: .default).weight(.semibold))
                         Text("When Spotify isn't playing, show three original demo songs with lyrics. Always marked DEMO.")
-                            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                            .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                     }
                 }
                 Toggle(isOn: Binding(get: { app.social.shareListening }, set: { app.social.shareListening = $0 })) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Share my listening with friends").font(.system(.body, design: .rounded).weight(.semibold))
+                        Text("Share my listening with friends").font(.system(.body, design: .default).weight(.semibold))
                         Text("Sends the song title, artist and artwork link to our server so your friends' TVs can show it.")
-                            .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                            .font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                     }
                 }
                 KitNotice(text: "We ask to see what's playing, to start a song when you listen along, and to make private playlists from mixtapes you receive. Your Spotify password never touches this app, and tokens stay in the iPhone's Keychain.")

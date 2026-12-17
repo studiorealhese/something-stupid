@@ -364,6 +364,7 @@ final class AppModel {
         state.playbackEndsAt = timeline.endsAt
         state.unreadNotes = social.unreadNotes.count
         state.unopenedGifts = social.unopenedSurprises
+        state.device = customization.appearance.device
         if let ping = widgetPing, Date.now.timeIntervalSince(ping) < 120 { state.diagnosticPing = ping }
         widgetSync.write(state)
     }
@@ -385,12 +386,14 @@ final class WidgetSync {
 
     func renderSnapshots(appearance: TVAppearance, isPowerOn: Bool) {
         for size in TVWidgetSize.allCases {
+            let region = DeviceGeometry.widget(appearance.device).widgetRegion(for: size)
             render(TVSnapshotView(part: .body, appearance: appearance, isPowerOn: isPowerOn, includesCabinet: size == .large),
-                   layer: .body, size: size)
+                   layer: .body, region: region, size: size)
             if appearance.decorations.isEmpty {
                 store.removeSnapshot(layer: .decor, size: size)
             } else {
-                render(TVSnapshotView(part: .decorations, appearance: appearance, isPowerOn: isPowerOn), layer: .decor, size: size)
+                render(TVSnapshotView(part: .decorations, appearance: appearance, isPowerOn: isPowerOn),
+                       layer: .decor, region: region, size: size)
             }
         }
         revision += 1
@@ -398,12 +401,11 @@ final class WidgetSync {
         scheduleReload()
     }
 
-    private func render(_ view: TVSnapshotView, layer: SharedWidgetStore.SnapshotLayer, size: TVWidgetSize) {
+    private func render(_ view: TVSnapshotView, layer: SharedWidgetStore.SnapshotLayer, region r: CGRect, size: TVWidgetSize) {
         let renderer = ImageRenderer(content: view.frame(width: TVCanvasSpec.canvasSize.width, height: TVCanvasSpec.canvasSize.height))
         renderer.scale = Self.snapshotScale
         renderer.isOpaque = false
         guard let image = renderer.cgImage else { return }
-        let r = TVCanvasSpec.widgetRegion(for: size)
         let s = Self.snapshotScale
         let crop = CGRect(x: r.minX * s, y: r.minY * s, width: r.width * s, height: r.height * s).integral
         guard let part = image.cropping(to: crop), let png = SharedWidgetStore.pngData(part) else { return }

@@ -354,5 +354,7 @@ struct WidgetState: Codable, Hashable {
     /// Diagnostics: a time stamp the widget draws so refresh latency can be
     /// measured by eye on a real iPhone (Settings → Diagnostics).
     var diagnosticPing: Date?
+    /// Device on the stage (nil: written by an older app, layered TV).
+    var device: DeviceID?
     var updatedAt: Date = .now
 }

@@ -302,7 +302,7 @@ struct FloatingLimitationsView: View {
             .padding()
         }
         .navigationTitle("Floating effect")
-        .fontDesign(.rounded)
+        .fontDesign(.default)
     }
 
     private func bullet(_ text: String) -> some View {

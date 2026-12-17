@@ -14,6 +14,14 @@ struct TVStageView: View {
     var screen: AnyView? = nil
 
     var body: some View {
+        if appearance.device.isRaster {
+            DeviceStageView(model: model, appearance: appearance, reduceMotion: reduceMotion, screen: screen)
+        } else {
+            layeredStage
+        }
+    }
+
+    private var layeredStage: some View {
         GeometryReader { geo in
             let k = TVCanvasSpec.fitScale(in: geo.size)
             let canvas = CGSize(width: TVCanvasSpec.canvasSize.width * k, height: TVCanvasSpec.canvasSize.height * k)

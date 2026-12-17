@@ -324,9 +324,15 @@ final class SocialModel {
     func notifyAboutNewItems() async {
         var seen = Set(defaults.stringArray(forKey: Keys.seen) ?? [])
         let newNotes = unreadNotes.filter { !seen.contains($0.id) }
+        // Gifts and CDs are surprises: no notification, no badge. They are
+        // marked seen silently and found by opening the drawer.
         let newGifts = unopenedGifts.filter { !seen.contains($0.id) }
         let newTapes = unopenedMixtapes.filter { !seen.contains($0.id) }
-        guard !newNotes.isEmpty || !newGifts.isEmpty || !newTapes.isEmpty else { return }
+        for id in newGifts.map(\.id) + newTapes.map(\.id) { seen.insert(id) }
+        guard !newNotes.isEmpty else {
+            defaults.set(Array(seen.suffix(500)), forKey: Keys.seen)
+            return
+        }
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
@@ -334,17 +340,11 @@ final class SocialModel {
             if let note = newNotes.first {
                 content.title = "A note from \(note.sender.displayName)"
                 content.body = "It's waiting in your TV drawer."
-            } else if let tape = newTapes.first {
-                content.title = "\(tape.sender.displayName) made you a mixtape"
-                content.body = "“\(tape.title)” is waiting in your gift drawer."
-            } else if let gift = newGifts.first {
-                content.title = "\(gift.sender.displayName) sent you a gift"
-                content.body = "Open the drawer to unwrap it."
             }
             content.sound = .default
             try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
-        for id in newNotes.map(\.id) + newGifts.map(\.id) + newTapes.map(\.id) { seen.insert(id) }
+        for id in newNotes.map(\.id) { seen.insert(id) }
         defaults.set(Array(seen.suffix(500)), forKey: Keys.seen)
     }
 }

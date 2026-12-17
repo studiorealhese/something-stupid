@@ -126,7 +126,7 @@ struct WidgetTimelineBuilder {
 
         var result: [RetroTVEntry] = []
         for date in entryDates(state: state, from: start, limit: limit) {
-            var art = WidgetTVArtwork(body: body, decor: decor, screen: screenState(state, at: date),
+            var art = WidgetTVArtwork(device: state.device ?? .studio, body: body, decor: decor, screen: screenState(state, at: date),
                                       screenBackground: state.screenBackground, screenColor: state.appearanceScreenColor,
                                       lyricsStyle: state.lyricsStyle, screenImage: nil, albumArt: album,
                                       unreadNotes: state.unreadNotes, unopenedGifts: state.unopenedGifts,

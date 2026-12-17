@@ -14,39 +14,30 @@ final class RetroTVUITests: XCTestCase {
         return app
     }
 
-    func testLaunchShowsTelevisionAndDrawers() {
+    func testLaunchShowsTelevisionAndTabs() {
         let app = launch()
-        for i in 0..<3 {
-            let drawer = app.buttons["drawer.\(i)"]
-            XCTAssertTrue(drawer.waitForExistence(timeout: 5), "drawer \(i) missing")
-            XCTAssertTrue(drawer.isHittable, "drawer \(i) not hittable")
-            XCTAssertTrue(app.windows.firstMatch.frame.contains(drawer.frame), "drawer \(i) clipped")
-        }
-        XCTAssertTrue(app.buttons["control.power"].exists)
+        let drawer = app.buttons["drawer.0"]
+        XCTAssertTrue(drawer.waitForExistence(timeout: 5), "the drawer is missing")
+        XCTAssertTrue(drawer.isHittable, "the drawer is not hittable")
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(drawer.frame), "the drawer is clipped")
         XCTAssertTrue(app.buttons["control.knob"].exists)
-        XCTAssertTrue(app.buttons["button.settings"].exists)
         XCTAssertTrue(app.buttons["button.widgetSetup"].exists)
+        for id in ["home.myTV", "home.friends", "home.settings", "home.decorate", "home.burnCD"] {
+            XCTAssertTrue(app.buttons[id].exists, "\(id) missing")
+        }
     }
 
     func testDrawerOpensItsSheetAndClosesWhenDismissed() {
         let app = launch()
-        let tl = app.buttons["drawer.0"]
-        XCTAssertTrue(tl.waitForExistence(timeout: 5))
-        tl.tap()
-        XCTAssertEqual(tl.value as? String, "Open")
-        let close = app.buttons["letters.close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "the letters drawer sheet should appear")
+        let drawer = app.buttons["drawer.0"]
+        XCTAssertTrue(drawer.waitForExistence(timeout: 5))
+        drawer.tap()
+        XCTAssertEqual(drawer.value as? String, "Open")
+        let close = app.buttons["sheet.close"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "the drawer sheet should appear")
         close.tap()
-        XCTAssertTrue(tl.waitForExistence(timeout: 5))
         let closed = NSPredicate(format: "value == 'Closed'")
-        expectation(for: closed, evaluatedWith: tl)
-        waitForExpectations(timeout: 5)
-
-        let br = app.buttons["drawer.2"]
-        br.tap()
-        XCTAssertTrue(app.buttons["sheet.close"].waitForExistence(timeout: 5), "the sticker drawer sheet should appear")
-        app.buttons["sheet.close"].firstMatch.tap()
-        expectation(for: closed, evaluatedWith: br)
+        expectation(for: closed, evaluatedWith: drawer)
         waitForExpectations(timeout: 5)
     }
 
@@ -60,9 +51,7 @@ final class RetroTVUITests: XCTestCase {
         XCTAssertTrue(app.buttons["drawer.0"].waitForExistence(timeout: 5))
     }
 
-    /// Onboarding → account → a demo friend's note → reply.
-    func testOnboardingThenReadAndWriteNotes() {
-        let app = launch(onboarding: true)
+    private func signUp(_ app: XCUIApplication) {
         let start = app.buttons["onboarding.start"]
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()
@@ -72,11 +61,22 @@ final class RetroTVUITests: XCTestCase {
         name.tap()
         name.typeText("Sam")
         app.buttons["onboarding.create"].tap()
+    }
+
+    /// Onboarding → account → a demo friend's note → reply. The closed
+    /// drawer never says what is inside.
+    func testOnboardingThenReadAndWriteNotes() {
+        let app = launch(onboarding: true)
+        signUp(app)
 
         let drawer = app.buttons["drawer.0"]
         XCTAssertTrue(drawer.waitForExistence(timeout: 10))
-        XCTAssertTrue((drawer.label).contains("unread note"), "the welcome note should be waiting: \(drawer.label)")
+        XCTAssertFalse(drawer.label.contains("note"), "the closed drawer must not reveal a waiting note: \(drawer.label)")
+        XCTAssertFalse(app.staticTexts["home.hint"].label.lowercased().contains("waiting"), "no hint about surprises")
         drawer.tap()
+        let letters = app.buttons["Letters"]
+        XCTAssertTrue(letters.waitForExistence(timeout: 5))
+        letters.tap()
 
         let note = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "A note from Jules")).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 5))
@@ -102,15 +102,8 @@ final class RetroTVUITests: XCTestCase {
     /// The demo friend Alex leaves a gift: unwrap it.
     func testUnwrapGift() {
         let app = launch(onboarding: true)
-        app.buttons["onboarding.start"].tap()
-        app.buttons["onboarding.permissionsContinue"].tap()
-        let name = app.textFields["onboarding.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.tap()
-        name.typeText("Sam")
-        app.buttons["onboarding.create"].tap()
-
-        let drawer = app.buttons["drawer.1"]
+        signUp(app)
+        let drawer = app.buttons["drawer.0"]
         XCTAssertTrue(drawer.waitForExistence(timeout: 10))
         drawer.tap()
         let gift = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "From Alex")).firstMatch
@@ -131,84 +124,78 @@ final class RetroTVUITests: XCTestCase {
         let app = launch(onboarding: true)
         XCTAssertTrue(app.buttons["onboarding.start"].waitForExistence(timeout: 5))
         shot(app, "01-welcome")
-        app.buttons["onboarding.start"].tap()
-        app.buttons["onboarding.permissionsContinue"].tap()
-        let name = app.textFields["onboarding.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.tap()
-        name.typeText("Sam")
-        app.buttons["onboarding.create"].tap()
+        signUp(app)
 
         XCTAssertTrue(app.buttons["drawer.0"].waitForExistence(timeout: 10))
         pause(2.5)
         shot(app, "02-home")
 
-        if app.buttons["Lyrics"].exists {
-            app.buttons["Lyrics"].tap()
+        app.buttons["home.channel"].tap()
+        let lyrics = app.buttons["Lyrics"]
+        if lyrics.waitForExistence(timeout: 3) {
+            shot(app, "03-channel-menu")
+            lyrics.tap()
             pause(2)
-            shot(app, "03-home-lyrics")
+            shot(app, "04-home-lyrics")
+            app.buttons["home.channel"].tap()
+            if app.buttons["Song"].waitForExistence(timeout: 3) { app.buttons["Song"].tap() }
         }
+        pause(1)
 
         app.buttons["drawer.0"].tap()
-        pause(0.2)
-        shot(app, "04-drawer-opening")
-        if app.buttons["letters.close"].waitForExistence(timeout: 5) {
-            pause(0.6)
-            shot(app, "05-letters")
-            app.buttons["letters.close"].tap()
+        pause(0.15)
+        shot(app, "05-drawer-opening")
+        if app.buttons["sheet.close"].firstMatch.waitForExistence(timeout: 5) {
+            pause(0.8)
+            shot(app, "06-drawer")
+            closeSheet(app)
         }
         pause(1)
 
-        app.buttons["home.shape"].tap()
-        if app.buttons["studio.shape.cat"].waitForExistence(timeout: 5) {
+        app.buttons["home.decorate"].tap()
+        if app.buttons["studio.device.arcade"].waitForExistence(timeout: 5) {
             pause(0.8)
-            shot(app, "06-customize")
-            app.buttons["studio.shape.cat"].tap()
-            pause(0.8)
-            shot(app, "07-customize-kitty")
+            shot(app, "07-decorate")
             app.swipeUp()
             pause(0.6)
-            shot(app, "08-customize-finish")
+            shot(app, "08-decorate-finish")
             closeSheet(app)
         }
-        pause(1)
-        shot(app, "09-home-kitty")
+        pause(0.8)
 
-        app.buttons["home.shape"].tap()
-        if app.buttons["studio.shape.classic"].waitForExistence(timeout: 5) {
-            app.buttons["studio.shape.classic"].tap()
+        // Every console on the home screen.
+        for (i, device) in ["crt", "arcade", "handheld", "flip", "pager", "music", "studio", "glossy"].enumerated() {
+            app.buttons["home.decorate"].tap()
+            let tile = app.buttons["studio.device.\(device)"]
+            guard tile.waitForExistence(timeout: 5) else { break }
+            // Scroll the console row (swipe on a tile that is on screen).
+            var tries = 0
+            while !tile.isHittable && tries < 4 {
+                let visible = ["glossy", "crt", "arcade", "handheld", "flip", "pager", "music", "studio"]
+                    .map { app.buttons["studio.device.\($0)"] }.first { $0.isHittable }
+                visible?.swipeLeft()
+                tries += 1
+            }
+            tile.tap()
             closeSheet(app)
+            pause(1.2)
+            if device != "glossy" { shot(app, String(format: "%02d-home-%@", 9 + i, device)) }
         }
-        pause(1)
-
-        app.buttons["home.decor"].tap()
-        if app.buttons["decor.lava_lamp"].waitForExistence(timeout: 5) {
-            for id in ["decor.lava_lamp", "decor.plant", "decor.sleeping_cat", "decor.books"] { app.buttons[id].tap() }
-            pause(0.8)
-            shot(app, "10-decor")
-            closeSheet(app)
-        }
-        pause(1)
-        shot(app, "11-home-decorated")
-
-        app.buttons["home.stickers"].tap()
-        pause(1.2)
-        shot(app, "12-stickers")
-        closeSheet(app)
-        pause(1)
 
         app.buttons["home.friends"].tap()
         pause(1.5)
-        shot(app, "13-friends")
+        shot(app, "17-friends")
         let together = app.buttons.matching(NSPredicate(format: "label == %@", "Listen together")).firstMatch
         if together.waitForExistence(timeout: 5) {
             together.tap()
             pause(1.5)
-            shot(app, "14-listen-together")
-            app.swipeUp()
-            pause(0.6)
-            shot(app, "15-jam-invite")
+            shot(app, "18-listen-together")
+            closeSheet(app)
         }
+        app.buttons["home.settings"].tap()
+        pause(1.2)
+        shot(app, "19-settings")
+        app.buttons["home.myTV"].tap()
     }
 
     /// Same Frequency (demo Alex listens 1.5 s behind you) and Mixtapes.
@@ -216,40 +203,32 @@ final class RetroTVUITests: XCTestCase {
         continueAfterFailure = true
         let app = launch(onboarding: true)
         XCTAssertTrue(app.buttons["onboarding.start"].waitForExistence(timeout: 5))
-        app.buttons["onboarding.start"].tap()
-        app.buttons["onboarding.permissionsContinue"].tap()
-        let name = app.textFields["onboarding.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.tap()
-        name.typeText("Sam")
-        app.buttons["onboarding.create"].tap()
+        signUp(app)
         XCTAssertTrue(app.buttons["drawer.0"].waitForExistence(timeout: 10))
 
         // Confirmed only after several fresh readings, so give it time.
         let banner = app.descendants(matching: .any)["home.sameFrequencyBanner"]
         if banner.waitForExistence(timeout: 50) {
-            shot(app, "16-same-frequency-banner")
+            shot(app, "20-same-frequency-banner")
         } else {
             XCTFail("Same Frequency with demo Alex should be confirmed within 50 s")
         }
         pause(5)
-        shot(app, "17-home-same-frequency")
+        shot(app, "21-home-same-frequency")
         let screen = app.descendants(matching: .any)["tv.screen"]
         XCTAssertTrue(screen.label.contains("Same frequency"), "the TV shows the indicator: \(screen.label)")
         XCTAssertFalse(screen.label.contains("Jam"), "never claims an official Spotify Jam")
 
         app.buttons["home.friends"].tap()
         pause(1.5)
-        shot(app, "18-friends-same-frequency")
+        shot(app, "22-friends-same-frequency")
         let alex = app.buttons["friends.together.03"]
         if alex.waitForExistence(timeout: 5) {
             alex.tap()
             pause(1.5)
-            shot(app, "19-listen-together-alex")
+            shot(app, "23-listen-together-alex")
             closeSheet(app)
         }
-        pause(0.8)
-        closeSheet(app)
         pause(1)
 
         app.buttons["home.settings"].tap()
@@ -257,29 +236,29 @@ final class RetroTVUITests: XCTestCase {
         if sameFrequency.waitForExistence(timeout: 5) {
             sameFrequency.tap()
             pause(1)
-            shot(app, "20-settings-same-frequency")
+            shot(app, "24-settings-same-frequency")
             app.navigationBars.buttons.element(boundBy: 0).tap()
         }
-        if app.buttons["settings.done"].waitForExistence(timeout: 3) { app.buttons["settings.done"].tap() }
+        app.buttons["home.myTV"].tap()
         pause(1)
 
-        app.buttons["drawer.1"].tap()
+        app.buttons["drawer.0"].tap()
         let make = app.buttons["gifts.makeMixtape"]
         XCTAssertTrue(make.waitForExistence(timeout: 5))
         pause(0.8)
-        shot(app, "21-gift-drawer-mixtape")
+        shot(app, "25-gift-drawer-mixtape")
         let tape = app.buttons["gifts.mixtape.Jules"]
         if tape.waitForExistence(timeout: 5) {
             tape.tap()
             let unwrap = app.buttons["mixtape.unwrap"]
             if unwrap.waitForExistence(timeout: 5) {
-                shot(app, "22-mixtape-wrapped")
+                shot(app, "26-mixtape-wrapped")
                 unwrap.tap()
                 pause(1.5)
-                shot(app, "23-mixtape-open")
+                shot(app, "27-mixtape-open")
                 app.swipeUp()
                 pause(0.8)
-                shot(app, "24-mixtape-tracks")
+                shot(app, "28-mixtape-tracks")
             }
             app.navigationBars.buttons.element(boundBy: 0).tap()
             pause(0.8)
@@ -295,7 +274,7 @@ final class RetroTVUITests: XCTestCase {
                 if sticker.exists { sticker.tap() }
             }
             pause(0.8)
-            shot(app, "25-mixtape-compose")
+            shot(app, "29-mixtape-compose")
             let add = app.buttons["mixtape.addSongs"]
             if !add.isHittable { app.swipeUp() }
             add.tap()
@@ -304,18 +283,18 @@ final class RetroTVUITests: XCTestCase {
                 song.tap()
                 app.buttons["mixtape.song.demo-static"].firstMatch.tap()
                 pause(0.6)
-                shot(app, "26-mixtape-songs")
+                shot(app, "30-mixtape-songs")
                 app.buttons["mixtape.pickerDone"].tap()
             }
             pause(0.8)
             app.swipeUp()
             pause(0.6)
-            shot(app, "27-mixtape-compose-songs")
+            shot(app, "31-mixtape-compose-songs")
             let send = app.buttons["mixtape.send"]
             XCTAssertTrue(send.isEnabled, "title and songs are set, so it can be sent")
             send.tap()
             pause(2)
-            shot(app, "28-mixtape-sent")
+            shot(app, "32-mixtape-sent")
         }
     }
 

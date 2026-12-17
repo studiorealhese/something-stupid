@@ -297,13 +297,32 @@ struct TVSnapshotView: View {
     var body: some View {
         switch part {
         case .body:
-            ZStack(alignment: .topLeading) {
-                TVBodyBackView(appearance: appearance, canvasScale: 1, includesCabinet: includesCabinet)
-                TVBodyFrontView(appearance: appearance, canvasScale: 1, isPowerOn: isPowerOn)
+            if appearance.device.isRaster {
+                DeviceArtView(geometry: .widget(appearance.device), tint: appearance.bodyColor, canvasScale: 1)
+            } else {
+                ZStack(alignment: .topLeading) {
+                    TVBodyBackView(appearance: appearance, canvasScale: 1, includesCabinet: includesCabinet)
+                    TVBodyFrontView(appearance: appearance, canvasScale: 1, isPowerOn: isPowerOn)
+                }
+                .frame(width: TVCanvasSpec.canvasSize.width, height: TVCanvasSpec.canvasSize.height, alignment: .topLeading)
             }
-            .frame(width: TVCanvasSpec.canvasSize.width, height: TVCanvasSpec.canvasSize.height, alignment: .topLeading)
         case .decorations:
-            DecorationLayer(decorations: appearance.decorations, canvasScale: 1)
+            DecorationLayer(decorations: widgetDecorations, canvasScale: 1)
+        }
+    }
+
+    /// The glossy widget render is larger than the stage render (no drawer):
+    /// move stickers with the screen so they stay where they were put.
+    private var widgetDecorations: [TVDecoration] {
+        guard appearance.device == .glossy else { return appearance.decorations }
+        let from = DeviceGeometry.stage(.glossy).screenRect
+        let to = DeviceGeometry.widget(.glossy).screenRect
+        let s = to.width / from.width
+        return appearance.decorations.map { d in
+            var m = d
+            m.center = CGPoint(x: to.minX + (d.center.x - from.minX) * s, y: to.minY + (d.center.y - from.minY) * s)
+            m.size = CGSize(width: d.size.width * s, height: d.size.height * s)
+            return m
         }
     }
 }

@@ -99,6 +99,8 @@ struct TVAppearance: Codable, Hashable {
     var themeID: String = "grayscale"
     var shape: TVShapeID = .classic
     var showsAntenna: Bool = false
+    /// Which device is on the stage (V3 glossy pearl TV by default).
+    var device: DeviceID = .glossy
     /// 2 = 1200 × 1200 canvas (v2 artwork). Older saves are migrated on load.
     var canvasVersion: Int = 2
 
@@ -116,6 +118,7 @@ struct TVAppearance: Codable, Hashable {
         themeID = try c.decodeIfPresent(String.self, forKey: .themeID) ?? "grayscale"
         shape = (try? c.decodeIfPresent(TVShapeID.self, forKey: .shape)) ?? .classic
         showsAntenna = try c.decodeIfPresent(Bool.self, forKey: .showsAntenna) ?? false
+        device = (try? c.decodeIfPresent(DeviceID.self, forKey: .device)) ?? .glossy
         let version = try c.decodeIfPresent(Int.self, forKey: .canvasVersion) ?? 1
         if version < 2 {
             decorations = decorations.map { d in

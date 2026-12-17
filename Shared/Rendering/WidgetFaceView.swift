@@ -5,6 +5,8 @@ import WidgetKit
 /// comes from the App Group: the app renders the customised TV body and the
 /// stickers to PNGs, so the widget never decodes the full-size layers.
 struct WidgetTVArtwork {
+    /// Device the snapshots show (decides where the screen sits).
+    var device: DeviceID = .studio
     var body: CGImage?
     var decor: CGImage?
     var screen: ScreenState = .noSignal
@@ -41,9 +43,13 @@ struct WidgetFaceView: View {
         self.init(size: config.size, tvScale: config.tvScale, tvOffsetX: config.tvOffsetX, tvOffsetY: config.tvOffsetY, artwork: artwork)
     }
 
+    private var geometry: DeviceGeometry { DeviceGeometry.widget(artwork?.device ?? .studio) }
+    private var region: CGRect { geometry.widgetRegion(for: size) }
+
     var body: some View {
         GeometryReader { geo in
-            let frame = Self.tvFrame(in: geo.size, size: size, tvScale: tvScale, offsetX: tvOffsetX, offsetY: tvOffsetY)
+            let frame = Self.tvFrame(in: geo.size, size: size, tvScale: tvScale, offsetX: tvOffsetX, offsetY: tvOffsetY,
+                                     aspect: region.width / max(region.height, 1))
             ZStack(alignment: .topLeading) {
                 artworkImage(artwork?.body, fallback: size.tvAssetName)
                     .frame(width: frame.width, height: frame.height)
@@ -64,11 +70,8 @@ struct WidgetFaceView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                             .padding(.bottom, 4)
                     }
-                    if artwork.unreadNotes > 0 || artwork.unopenedGifts > 0 {
-                        MailBadge(gift: artwork.unreadNotes == 0)
-                            .frame(width: 105 * scale(frame), height: 75 * scale(frame))
-                            .position(Self.point(Self.badgeAnchor(for: size), in: frame, size: size))
-                    }
+                    // No badge: the closed drawer looks the same whether
+                    // something is waiting or not (V3 surprise rule).
                 }
             }
         }
@@ -77,16 +80,17 @@ struct WidgetFaceView: View {
     }
 
     private func scale(_ frame: CGRect) -> CGFloat {
-        frame.width / TVCanvasSpec.widgetRegion(for: size).width
+        frame.width / region.width
     }
 
     @ViewBuilder
     private func screen(_ art: WidgetTVArtwork, in frame: CGRect) -> some View {
         let k = scale(frame)
-        let bounds = TVCanvasSpec.screenBounds
-        let center = Self.point(CGPoint(x: bounds.midX, y: bounds.midY), in: frame, size: size)
+        let g = geometry
+        let bounds = g.screenRect
+        let center = Self.point(CGPoint(x: bounds.midX, y: bounds.midY), in: frame, region: region)
         TVScreenView(state: art.screen, backgroundConfig: art.screenBackground, screenColor: art.screenColor,
-                     lyricsStyle: art.lyricsStyle, artwork: art.albumArt, lineProgress: 0.35) {
+                     lyricsStyle: art.lyricsStyle, artwork: art.albumArt, lineProgress: 0.35, geometry: g) {
             if art.screenBackground.kind == .pattern {
                 PatternFill(pattern: art.screenBackground.pattern)
             } else if let image = art.screenImage {
@@ -98,7 +102,7 @@ struct WidgetFaceView: View {
         }
         .scaleEffect(k)
         .frame(width: bounds.width * k, height: bounds.height * k)
-        .clipShape(ScreenMaskShape.local(scale: k))
+        .clipShape(DeviceScreenShape(geometry: g, scale: k))
         .position(center)
     }
 
@@ -132,17 +136,16 @@ struct WidgetFaceView: View {
             case .off: text += ", turned off"
             default: break
             }
-            if artwork.unreadNotes > 0 { text += ", \(artwork.unreadNotes) unread note\(artwork.unreadNotes == 1 ? "" : "s")" }
-            if artwork.unopenedGifts > 0 { text += ", a gift is waiting" }
         }
         return text
     }
 
     /// Where the TV artwork sits inside a widget of `container` size. Pure math,
     /// shared by the widget, the preview and the unit tests.
-    static func tvFrame(in container: CGSize, size: TVWidgetSize, tvScale: Double, offsetX: Double, offsetY: Double) -> CGRect {
+    static func tvFrame(in container: CGSize, size: TVWidgetSize, tvScale: Double, offsetX: Double, offsetY: Double,
+                        aspect: CGFloat? = nil) -> CGRect {
         let h = container.height * CGFloat(tvScale)
-        let w = h * size.tvAssetAspect
+        let w = h * (aspect ?? size.tvAssetAspect)
         let cx = container.width / 2 + CGFloat(offsetX) * container.width
         let cy = container.height / 2 + CGFloat(offsetY) * container.height
         return CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
@@ -150,7 +153,10 @@ struct WidgetFaceView: View {
 
     /// Converts a canvas point (1200 × 1200 space) into widget coordinates.
     static func point(_ canvasPoint: CGPoint, in frame: CGRect, size: TVWidgetSize) -> CGPoint {
-        let region = TVCanvasSpec.widgetRegion(for: size)
+        point(canvasPoint, in: frame, region: TVCanvasSpec.widgetRegion(for: size))
+    }
+
+    static func point(_ canvasPoint: CGPoint, in frame: CGRect, region: CGRect) -> CGPoint {
         let k = frame.width / region.width
         return CGPoint(x: frame.minX + (canvasPoint.x - region.minX) * k, y: frame.minY + (canvasPoint.y - region.minY) * k)
     }

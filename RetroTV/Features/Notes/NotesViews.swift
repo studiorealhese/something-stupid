@@ -80,7 +80,7 @@ private struct EmptyDrawer: View {
                 Capsule().fill(Theme.ink).frame(width: 46, height: 8)
             }
             .accessibilityHidden(true)
-            Text("Nothing tucked away yet.").font(.system(.headline, design: .rounded))
+            Text("Nothing tucked away yet.").font(.system(.headline, design: .default))
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 30)
@@ -99,8 +99,8 @@ struct NoteRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("A note from \(note.sender.displayName)")
-                    .font(.system(.body, design: .rounded).weight(note.isRead ? .regular : .bold))
-                Text(note.preview).font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk).lineLimit(1)
+                    .font(.system(.body, design: .default).weight(note.isRead ? .regular : .bold))
+                Text(note.preview).font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk).lineLimit(1)
             }
             Spacer()
             if !note.isRead {
@@ -143,7 +143,7 @@ struct NoteDetailView: View {
                 } label: {
                     VStack(spacing: 12) {
                         Image("envelope_closed").resizable().interpolation(.high).scaledToFit().frame(maxWidth: 220)
-                        Text("Tap to open").font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.softInk)
+                        Text("Tap to open").font(.system(.subheadline, design: .default)).foregroundStyle(Theme.softInk)
                     }
                     .frame(maxWidth: .infinity, minHeight: 260)
                 }
@@ -409,7 +409,7 @@ struct SentNotesView: View {
         List {
             ForEach(app.social.sentNotes) { note in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("To \(note.recipient.displayName)").font(.system(.body, design: .rounded).weight(.semibold))
+                    Text("To \(note.recipient.displayName)").font(.system(.body, design: .default).weight(.semibold))
                     Text(note.body).font(.system(.footnote, design: .serif)).foregroundStyle(Theme.softInk).lineLimit(3)
                     Text(note.isRead ? "Read" : "Delivered").font(.caption2).foregroundStyle(Theme.softInk)
                 }

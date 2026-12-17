@@ -30,6 +30,13 @@ struct ScreenMaskShape: Shape {
     }
 }
 
+/// The layered TV's screen outline as a path (used by `DeviceGeometry`).
+enum ScreenMaskPath {
+    static func path(scale k: CGFloat, origin: CGPoint) -> Path {
+        ScreenMaskShape(canvasScale: k, origin: origin).path(in: .zero)
+    }
+}
+
 /// What the TV screen shows, laid out at `TVCanvasSpec.screenDesignSize` and
 /// scaled up to the screen's size in the canvas (`size`). Callers scale it to
 /// the TV's size. The
@@ -45,16 +52,29 @@ struct TVScreenView<Background: View>: View {
     var lineProgress: Double = 0.5
     /// Animate lyric changes (app only).
     var animatesLyrics: Bool = false
+    /// Screen geometry of the device (layered TV when nil).
+    var geometry: DeviceGeometry? = nil
     @ViewBuilder var background: () -> Background
 
     static var size: CGSize { TVCanvasSpec.screenBounds.size }
     static var designSize: CGSize { TVCanvasSpec.screenDesignSize }
 
+    /// Screen size in canvas units.
+    private var size: CGSize { geometry?.screenRect.size ?? Self.size }
+    /// Layout size (screen points) before scaling up to `size`.
+    private var designSize: CGSize { geometry?.screenDesignSize ?? Self.designSize }
+    private var contentScale: CGFloat { size.width / max(designSize.width, 1) }
+    /// Glossy and console screens are black glass with a pixel-style display font.
+    private var isDisplayGlass: Bool { geometry?.device.isRaster ?? false }
+    private var face: Font.Design { isDisplayGlass ? .monospaced : .rounded }
+    /// Display glass is near-black whatever the layered TV's screen colour is.
+    private var glass: TVColor { isDisplayGlass ? TVColor(hex: 0x0B0B0B) : screenColor }
+
     var body: some View {
         screenContent
-            .frame(width: Self.designSize.width, height: Self.designSize.height)
-            .scaleEffect(TVCanvasSpec.screenContentScale)
-            .frame(width: Self.size.width, height: Self.size.height)
+            .frame(width: designSize.width, height: designSize.height)
+            .scaleEffect(contentScale)
+            .frame(width: size.width, height: size.height)
             .clipped()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
@@ -65,10 +85,10 @@ struct TVScreenView<Background: View>: View {
             if state.kind == .off {
                 OffGlass()
             } else {
-                screenColor.color
+                glass.color
                 if hasMediaBackground {
                     background()
-                        .frame(width: Self.designSize.width, height: Self.designSize.height)
+                        .frame(width: designSize.width, height: designSize.height)
                         .modifier(BrightnessModifier(value: backgroundConfig.brightness))
                         .clipped()
                     Color.black.opacity(backgroundConfig.dim)
@@ -83,7 +103,7 @@ struct TVScreenView<Background: View>: View {
                 }
             }
         }
-        .frame(width: Self.designSize.width, height: Self.designSize.height)
+        .frame(width: designSize.width, height: designSize.height)
         .clipped()
     }
 
@@ -97,7 +117,7 @@ struct TVScreenView<Background: View>: View {
     }
 
     private var lightText: Bool {
-        hasMediaBackground ? (backgroundConfig.prefersLightText || backgroundConfig.kind != .pattern) : screenColor.isDark
+        hasMediaBackground ? (backgroundConfig.prefersLightText || backgroundConfig.kind != .pattern) : glass.isDark
     }
 
     private var textColor: Color { lightText ? .white : Color(white: TVCanvasSpec.inkGray) }
@@ -109,15 +129,15 @@ struct TVScreenView<Background: View>: View {
             EmptyView()
         case .connect:
             VStack(spacing: 6) {
-                Text(state.title).font(.system(size: 26, weight: .bold, design: .rounded))
-                Text(state.subtitle).font(.system(size: 18, design: .rounded)).opacity(0.75)
+                Text(state.title).font(.system(size: 26, weight: .bold, design: face))
+                Text(state.subtitle).font(.system(size: 18, design: face)).opacity(0.75)
             }
             .multilineTextAlignment(.center)
             .padding(24)
         case .idle:
             VStack(spacing: 8) {
                 Text(state.title).font(.system(size: 30, weight: .bold, design: .monospaced))
-                Text(state.subtitle).font(.system(size: 17, design: .rounded)).opacity(0.75)
+                Text(state.subtitle).font(.system(size: 17, design: face)).opacity(0.75)
             }
             .multilineTextAlignment(.center)
             .lineLimit(2)
@@ -141,10 +161,10 @@ struct TVScreenView<Background: View>: View {
                     .opacity(0.7)
             }
             Text(state.title)
-                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .font(.system(size: 30, weight: .bold, design: face))
                 .lineLimit(2)
             Text(state.subtitle)
-                .font(.system(size: 19, design: .rounded))
+                .font(.system(size: 19, design: face))
                 .lineLimit(1)
                 .opacity(0.8)
         }
@@ -169,10 +189,10 @@ struct TVScreenView<Background: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(textColor.opacity(0.9), lineWidth: 3))
             Text(state.title)
-                .font(.system(size: 21, weight: .bold, design: .rounded))
+                .font(.system(size: 21, weight: .bold, design: face))
                 .lineLimit(1)
             Text(state.subtitle)
-                .font(.system(size: 15, design: .rounded))
+                .font(.system(size: 15, design: face))
                 .lineLimit(1)
                 .opacity(0.8)
         }
@@ -188,9 +208,9 @@ struct TVScreenView<Background: View>: View {
                             lightBackground: !lightText, lineProgress: lineProgress, animates: animatesLyrics)
         } else {
             VStack(spacing: 8) {
-                Text(state.title).font(.system(size: 24, weight: .bold, design: .rounded)).lineLimit(2)
+                Text(state.title).font(.system(size: 24, weight: .bold, design: face)).lineLimit(2)
                 Text("Lyrics aren't available for this song")
-                    .font(.system(size: 15, design: .rounded))
+                    .font(.system(size: 15, design: face))
                     .opacity(0.75)
             }
             .multilineTextAlignment(.center)

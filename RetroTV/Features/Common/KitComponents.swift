@@ -8,7 +8,10 @@ enum Theme {
     static let softInk = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.65, alpha: 1) : UIColor(white: 0.40, alpha: 1) })
     static let card = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.17, alpha: 1) : UIColor(white: 1.0, alpha: 1) })
     static let silver = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.3, alpha: 1) : UIColor(white: 0.867, alpha: 1) })
-    static let rounded = Font.Design.rounded
+    /// V3 soft control fill (#F1F1F1) and hairline (#E4E4E4).
+    static let fill = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.2, alpha: 1) : UIColor(white: 0.945, alpha: 1) })
+    static let hairline = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.28, alpha: 1) : UIColor(white: 0.894, alpha: 1) })
+    static let rounded = Font.Design.default
 }
 
 /// Black capsule, full width ("Continue", "Send note").
@@ -16,10 +19,12 @@ struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.body, design: .rounded).weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .font(.system(.body, design: .default).weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(Theme.paper)
-            .background(Capsule().fill(Theme.ink.opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.3)))
+            .background(Capsule().fill(Theme.ink.opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1) : 0.3)))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(Capsule())
     }
 }
@@ -28,11 +33,13 @@ struct PrimaryButtonStyle: ButtonStyle {
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.body, design: .rounded).weight(.semibold))
-            .frame(maxWidth: .infinity, minHeight: 50)
+            .font(.system(.body, design: .default).weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 54)
             .foregroundStyle(Theme.ink)
-            .background(Capsule().fill(Theme.card.opacity(configuration.isPressed ? 0.6 : 1)))
-            .overlay(Capsule().stroke(Theme.ink, lineWidth: 1.5))
+            .background(Capsule().fill(Theme.fill.opacity(configuration.isPressed ? 0.7 : 1)))
+            .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(Capsule())
     }
 }
@@ -54,12 +61,11 @@ struct KitPill: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                .font(.system(.subheadline, design: .default).weight(.semibold))
                 .padding(.horizontal, 16)
                 .frame(minHeight: 36)
                 .foregroundStyle(isSelected ? Theme.paper : Theme.ink)
-                .background(Capsule().fill(isSelected ? Theme.ink : Theme.card))
-                .overlay(Capsule().stroke(Theme.ink, lineWidth: 1.5))
+                .background(Capsule().fill(isSelected ? Theme.ink : Theme.fill))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -95,9 +101,9 @@ struct KitRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(.body, design: .rounded).weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(title).font(.system(.body, design: .default).weight(.semibold)).foregroundStyle(Theme.ink)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+                    Text(subtitle).font(.system(.footnote, design: .default)).foregroundStyle(Theme.softInk)
                 }
             }
             Spacer(minLength: 8)
@@ -119,11 +125,12 @@ struct KitHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .font(.system(size: 32, weight: .bold, design: .default))
+                .tracking(-0.6)
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             if let subtitle {
-                Text(subtitle).font(.system(.subheadline, design: .rounded)).foregroundStyle(Theme.softInk)
+                Text(subtitle).font(.system(.subheadline, design: .default)).foregroundStyle(Theme.softInk)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -148,16 +155,23 @@ struct KitIcon: View {
 /// Close button for sheets.
 struct SheetCloseButton: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isPresented) private var isPresented
     var identifier = "sheet.close"
 
     var body: some View {
-        Button { dismiss() } label: {
-            KitIcon(name: "close", size: 18)
-                .frame(width: 44, height: 44)
+        // Hidden where the screen is a tab rather than a sheet.
+        if isPresented {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Theme.fill))
+                    .frame(width: 44, height: 44)
+            }
+            .foregroundStyle(Theme.ink)
+            .accessibilityLabel("Close")
+            .accessibilityIdentifier(identifier)
         }
-        .foregroundStyle(Theme.ink)
-        .accessibilityLabel("Close")
-        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -172,7 +186,7 @@ struct KitNotice: View {
             Image(systemName: tone == .info ? "info.circle" : "exclamationmark.triangle")
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.system(.footnote, design: .rounded))
+        .font(.system(.footnote, design: .default))
         .foregroundStyle(tone == .error ? Color.red : (tone == .warning ? Color.orange : Theme.softInk))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -201,7 +215,7 @@ extension View {
     func kitSheet() -> some View {
         self
             .background(Theme.paper.ignoresSafeArea())
-            .fontDesign(.rounded)
+            .fontDesign(.default)
             .tint(Theme.ink)
     }
 }

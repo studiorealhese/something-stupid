@@ -58,7 +58,7 @@ struct StickerCollectionView: View {
                         Button { place(item) } label: {
                             VStack(spacing: 6) {
                                 StickerImage(item: item).frame(width: 64, height: 64)
-                                Text(caption(for: item)).font(.system(.caption2, design: .rounded)).foregroundStyle(Theme.softInk).lineLimit(1)
+                                Text(caption(for: item)).font(.system(.caption2, design: .default)).foregroundStyle(Theme.softInk).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, minHeight: 96)
                             .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
@@ -83,7 +83,7 @@ struct StickerCollectionView: View {
             ForEach(StickerDefinition.catalog.filter { !$0.isPremium }) { def in
                 VStack(spacing: 6) {
                     Image(def.assetName).resizable().interpolation(.high).scaledToFit().frame(width: 64, height: 64)
-                    Text(def.name).font(.system(.caption2, design: .rounded)).foregroundStyle(Theme.softInk)
+                    Text(def.name).font(.system(.caption2, design: .default)).foregroundStyle(Theme.softInk)
                 }
                 .frame(maxWidth: .infinity, minHeight: 96)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
@@ -248,7 +248,7 @@ struct CustomStickerView: View {
                     } else if isWorking {
                         ProgressView()
                     } else {
-                        Text("Choose an image").font(.system(.headline, design: .rounded)).foregroundStyle(Theme.ink)
+                        Text("Choose an image").font(.system(.headline, design: .default)).foregroundStyle(Theme.ink)
                     }
                 }
                 .frame(height: 280)
@@ -517,7 +517,7 @@ struct SendGiftView: View {
                         ForEach(friends) { friend in Text(friend.isDemo ? "\(friend.displayName) (demo)" : friend.displayName).tag(friend.id) }
                     }
                     .pickerStyle(.menu)
-                    Text("Wrapping").font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    Text("Wrapping").font(.system(.subheadline, design: .default).weight(.semibold))
                     KitPillPicker(options: GiftWrapping.allCases, selection: $wrapping) { $0.displayName }
                     TextField("Message (optional)", text: $message, axis: .vertical)
                         .lineLimit(2...4)
@@ -562,5 +562,35 @@ struct SendGiftView: View {
         } catch {
             self.error = (error as? LocalizedError)?.errorDescription ?? "The gift wasn't sent. Try again."
         }
+    }
+}
+
+/// The glossy TV's single drawer: CDs and gifts, letters and stickers, one
+/// tap apart. Nothing in it is announced before it is opened.
+struct SurpriseDrawerView: View {
+    enum Compartment: String, CaseIterable, Identifiable {
+        case gifts = "CDs & gifts", letters = "Letters", stickers = "Stickers"
+        var id: String { rawValue }
+    }
+
+    @State private var compartment: Compartment = .gifts
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Drawer", selection: $compartment) {
+                ForEach(Compartment.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+            .accessibilityIdentifier("drawer.compartment")
+            switch compartment {
+            case .gifts: GiftsDrawerView()
+            case .letters: LettersDrawerView()
+            case .stickers: NavigationStack { StickerCollectionView() }
+            }
+        }
+        .kitSheet()
     }
 }
