@@ -633,7 +633,7 @@ drop function if exists public._mixtape_rows(uuid);
 create function public._mixtape_rows(p_viewer uuid)
 returns table (id uuid, sender_id uuid, sender_name text, recipient_id uuid, recipient_name text, title text,
                dedication text, design jsonb, tracks jsonb, created_at timestamptz, opened_at timestamptz)
-language sql stable security definer set search_path = public as $
+language sql stable security definer set search_path = public as $$
   select m.id, m.sender, s.display_name, m.recipient, r.display_name, m.title, m.dedication, m.design, m.tracks,
          m.created_at, m.opened_at
   from public.mixtapes m
@@ -642,14 +642,14 @@ language sql stable security definer set search_path = public as $
   where m.sender = p_viewer or m.recipient = p_viewer
   order by m.created_at desc
   limit 100;
-$;
+$$;
 revoke all on function public._mixtape_rows(uuid) from public, anon, authenticated;
 
 drop function if exists public.send_mixtape(uuid, text, text, jsonb, jsonb, text);
 create function public.send_mixtape(p_recipient uuid, p_title text, p_dedication text, p_design jsonb, p_tracks jsonb, p_client_key text)
 returns table (id uuid, sender_id uuid, sender_name text, recipient_id uuid, recipient_name text, title text,
                dedication text, design jsonb, tracks jsonb, created_at timestamptz, opened_at timestamptz)
-language plpgsql security definer set search_path = public as $
+language plpgsql security definer set search_path = public as $$
 declare
   v_me uuid := public._me();
   v_id uuid;
@@ -677,23 +677,23 @@ begin
   end if;
   return query select r.* from public._mixtape_rows(v_me) r where r.id = v_id;
 end;
-$;
+$$;
 
 drop function if exists public.my_mixtapes();
 create function public.my_mixtapes()
 returns table (id uuid, sender_id uuid, sender_name text, recipient_id uuid, recipient_name text, title text,
                dedication text, design jsonb, tracks jsonb, created_at timestamptz, opened_at timestamptz)
-language plpgsql security definer set search_path = public as $
+language plpgsql security definer set search_path = public as $$
 begin
   return query select * from public._mixtape_rows(public._me());
 end;
-$;
+$$;
 
 drop function if exists public.open_mixtape(uuid);
 create function public.open_mixtape(p_id uuid)
 returns table (id uuid, sender_id uuid, sender_name text, recipient_id uuid, recipient_name text, title text,
                dedication text, design jsonb, tracks jsonb, created_at timestamptz, opened_at timestamptz)
-language plpgsql security definer set search_path = public as $
+language plpgsql security definer set search_path = public as $$
 declare
   v_me uuid := public._me();
 begin
@@ -701,7 +701,7 @@ begin
   if not found then raise exception 'not_found'; end if;
   return query select r.* from public._mixtape_rows(v_me) r where r.id = p_id;
 end;
-$;
+$$;
 
 -- ───────────────────────────── Grants ─────────────────────────────
 
@@ -717,6 +717,13 @@ grant execute on function
 to authenticated;
 -- Used inside RLS policies, so authenticated must be able to call them.
 grant execute on function public.is_connected(uuid, uuid), public.is_blocked(uuid, uuid), public._me() to authenticated;
+-- Tables: read-only for signed-in users (RLS above limits rows to their
+-- own); every write goes through the SECURITY DEFINER functions. Nothing
+-- for anon. Made explicit so it doesn't depend on project defaults.
+revoke all on all tables in schema public from anon;
+revoke insert, update, delete, truncate, references, trigger on all tables in schema public from authenticated;
+grant select on all tables in schema public to authenticated;
+
 
 -- ─────────────────────────────────────────────────────────────────────────
 -- Drop photos (Storage). Private bucket; JPEGs up to 2 MB.
@@ -730,6 +737,20 @@ values ('drop-photos', 'drop-photos', false, 2097152, array['image/jpeg'])
 on conflict (id) do update
   set public = false, file_size_limit = 2097152, allowed_mime_types = array['image/jpeg'];
 
+-- True when the signed-in user received a Drop that lists this photo.
+-- SECURITY DEFINER so the check doesn't depend on table grants.
+create or replace function public.can_read_drop_photo(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.mixtapes m
+    where m.recipient = auth.uid()
+      and m.sender::text = split_part(p_name, '/', 1)
+      and (m.design -> 'photoPaths') ? p_name
+  );
+$$;
+revoke all on function public.can_read_drop_photo(text) from public, anon;
+grant execute on function public.can_read_drop_photo(text) to authenticated;
+
 drop policy if exists "drop photos: upload own" on storage.objects;
 create policy "drop photos: upload own" on storage.objects
   for insert to authenticated
@@ -741,12 +762,7 @@ create policy "drop photos: read sender or recipient" on storage.objects
   using (
     bucket_id = 'drop-photos' and (
       (storage.foldername(name))[1] = auth.uid()::text
-      or exists (
-        select 1 from public.mixtapes m
-        where m.recipient = auth.uid()
-          and m.sender::text = (storage.foldername(name))[1]
-          and (m.design -> 'photoPaths') ? name
-      )
+      or public.can_read_drop_photo(name)
     )
   );
 
