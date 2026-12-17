@@ -215,6 +215,7 @@ struct DropFlowView: View {
                 ProgressView().controlSize(.large)
                 Text("Checking for a Drop…").font(Y2K.label(13))
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("drop.checking")
         case .empty:
             VStack(spacing: 14) {
@@ -226,6 +227,7 @@ struct DropFlowView: View {
                 Button("OK") { dismiss() }.buttonStyle(.y2kOutline).padding(.top, 8)
             }
             .padding(28)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("drop.empty")
         case .failed(let message):
             VStack(spacing: 14) {
@@ -235,6 +237,7 @@ struct DropFlowView: View {
                     .accessibilityIdentifier("drop.retry")
             }
             .padding(28)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("drop.failed")
         case .found(let drop):
             foundView(drop)
@@ -273,7 +276,8 @@ struct DropFlowView: View {
             .padding(.horizontal, 20).padding(.bottom, 16)
         }
         .padding(.horizontal, 20)
-        .accessibilityIdentifier("drop.found")
+        .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("drop.found")
     }
 
     // MARK: Actions
@@ -523,12 +527,14 @@ struct DropViewer: View {
                             Text("Find them in Studio → Stickers.").font(Y2K.body(13)).foregroundStyle(Y2K.soft)
                         }
                     }
-                    .accessibilityIdentifier("drop.stickers")
+                    .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("drop.stickers")
                 }
             }
             .padding(20)
         }
-        .accessibilityIdentifier("drop.viewer")
+        .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("drop.viewer")
     }
 
     private var deviceWithContent: some View {
@@ -584,7 +590,8 @@ struct DropViewer: View {
         }
         .padding(16)
         .overlay(RoundedRectangle(cornerRadius: Y2K.radius).stroke(Y2K.ink, lineWidth: Y2K.line))
-        .accessibilityIdentifier("drop.music")
+        .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("drop.music")
     }
 
     @ViewBuilder
@@ -658,7 +665,8 @@ struct DropPhotosView: View {
                 }
             }
         }
-        .accessibilityIdentifier("drop.photos")
+        .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("drop.photos")
         .task { for path in paths where images[path] == nil { await load(path) } }
         .fullScreenCover(item: Binding(get: { expanded.map(ExpandedPhoto.init) }, set: { expanded = $0?.id })) { item in
             ZStack(alignment: .topTrailing) {

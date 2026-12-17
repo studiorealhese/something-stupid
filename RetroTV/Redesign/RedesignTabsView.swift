@@ -33,8 +33,8 @@ struct Y2KTabBar: View {
                     selection = tab
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: icon(tab)).font(.system(size: 18, weight: .bold))
-                        Text(title(tab)).font(Y2K.label(10))
+                        Image(systemName: icon(tab)).font(.system(size: 18, weight: .bold)).frame(height: 22)
+                        Text(title(tab)).font(Y2K.label(10)).frame(height: 12)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .foregroundStyle(selection == tab ? Y2K.paper : Y2K.ink)

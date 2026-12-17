@@ -10,7 +10,7 @@ final class RetroTVUITests: XCTestCase {
     private func launch(onboarding: Bool = false, dark: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-ui-testing"] + (onboarding ? ["-show-onboarding"] : [])
-            + (dark ? ["-AppleInterfaceStyle", "Dark"] : [])
+            + (dark ? ["-ui-dark"] : [])
         app.launch()
         return app
     }

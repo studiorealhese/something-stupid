@@ -89,6 +89,8 @@ final class SupabaseBackend: SocialBackend {
     }
 
     func deleteAccount() async throws {
+        // Photos first (while still signed in); best effort, never blocks deletion.
+        await deleteMyDropPhotos()
         try await rpcVoid("delete_account", [:])
         clearLocal()
     }
@@ -394,6 +396,36 @@ final class SupabaseBackend: SocialBackend {
                 : SocialError.server("The photo couldn't be loaded (\(response.statusCode)).")
         }
         return data
+    }
+
+    /// Removes every photo in my folder of the drop-photos bucket.
+    private func deleteMyDropPhotos() async {
+        guard let token = try? await validToken(), let uid = session?.userID else { return }
+        func request(_ path: String, method: String, body: [String: Any]) -> URLRequest? {
+            var r = URLRequest(url: baseURL.appendingPathComponent(path))
+            r.httpMethod = method
+            r.setValue(anonKey, forHTTPHeaderField: "apikey")
+            r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            return r
+        }
+        struct Item: Decodable { let name: String }
+        for _ in 0..<10 {
+            do {
+                guard let list = request("storage/v1/object/list/\(Self.photoBucket)", method: "POST",
+                                         body: ["prefix": uid, "limit": 100, "offset": 0]) else { return }
+                let (data, response) = try await send(list)
+                guard (200..<300).contains(response.statusCode),
+                      let items = try? JSONDecoder().decode([Item].self, from: data), !items.isEmpty,
+                      let delete = request("storage/v1/object/\(Self.photoBucket)", method: "DELETE",
+                                           body: ["prefixes": items.map { "\(uid)/\($0.name)" }]) else { return }
+                let (_, deleted) = try await send(delete)
+                guard (200..<300).contains(deleted.statusCode) else { return }
+            } catch {
+                return
+            }
+        }
     }
 
     // MARK: Transport

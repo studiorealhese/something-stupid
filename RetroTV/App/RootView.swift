@@ -18,6 +18,7 @@ struct RootView: View {
             }
         }
         .fontDesign(.default)
+        .preferredColorScheme(ProcessInfo.processInfo.arguments.contains("-ui-dark") ? .dark : nil)
         .tint(Theme.ink)
         .sensoryFeedback(.impact(weight: .light, intensity: 0.7), trigger: television.feedbackTick) { _, _ in hapticsEnabled }
         .sheet(item: $router.sheet, onDismiss: { television.closeAllDrawers() }) { sheet in

@@ -256,7 +256,8 @@ struct DropComposerView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 60)
-        .accessibilityIdentifier("composer.sent")
+        .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("composer.sent")
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {

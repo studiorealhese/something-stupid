@@ -35,7 +35,7 @@ struct StudioTab: View {
                 .padding(.horizontal, 20).padding(.top, 8)
 
             preview
-                .frame(height: 300)
+                .frame(height: 250)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
 
@@ -49,15 +49,15 @@ struct StudioTab: View {
             }
             .padding(.bottom, 10)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Section.allCases) { s in
-                        Y2KChoice(selected: section == s, action: { section = s }) { Text(s.title) }
-                            .accessibilityIdentifier("studio.section.\(s.rawValue)")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(Section.allCases) { s in
+                    Y2KChoice(selected: section == s, action: { section = s }) {
+                        Text(s.title).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
                     }
+                    .accessibilityIdentifier("studio.section.\(s.rawValue)")
                 }
-                .padding(.horizontal, 20)
             }
+            .padding(.horizontal, 20)
             .padding(.bottom, 8)
 
             Rectangle().fill(Y2K.ink).frame(height: Y2K.line)
@@ -184,7 +184,12 @@ private struct EditableSticker: View {
             .frame(width: width, height: width)
             .overlay {
                 if isSelected {
-                    Rectangle().stroke(Y2K.ink, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 6).stroke(Color.white, lineWidth: 4)
+                        RoundedRectangle(cornerRadius: 6).stroke(Color.black, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    }
+                    .padding(-6)
+                    .allowsHitTesting(false)
                 }
             }
             .rotationEffect(.degrees(sticker.rotation) + turn)
