@@ -123,6 +123,25 @@ create table if not exists public.inventory_items (
 );
 create unique index if not exists inventory_one_starter on public.inventory_items (owner, sticker_id) where source = 'starter';
 
+-- Mixtapes: a title, dedication, case design and Spotify song list sent to a
+-- friend. Songs play in Spotify only; nothing here streams audio.
+create table if not exists public.mixtapes (
+  id         uuid primary key default gen_random_uuid(),
+  sender     uuid not null references public.profiles(id) on delete cascade,
+  recipient  uuid not null references public.profiles(id) on delete cascade,
+  title      text not null check (char_length(title) between 1 and 40),
+  dedication text not null default '' check (char_length(dedication) <= 300),
+  design     jsonb not null default '{}'::jsonb check (jsonb_typeof(design) = 'object'),
+  tracks     jsonb not null check (case when jsonb_typeof(tracks) = 'array'
+                                        then jsonb_array_length(tracks) between 1 and 30 else false end),
+  client_key text not null check (char_length(client_key) between 8 and 64),
+  created_at timestamptz not null default now(),
+  opened_at  timestamptz,
+  unique (sender, client_key)            -- a retried send never creates a second mixtape
+);
+create index if not exists mixtapes_recipient_idx on public.mixtapes (recipient, created_at desc);
+create index if not exists mixtapes_sender_idx on public.mixtapes (sender, created_at desc);
+
 -- ───────────────────────────── RLS ─────────────────────────────
 
 alter table public.profiles         enable row level security;
@@ -134,6 +153,7 @@ alter table public.notes            enable row level security;
 alter table public.sticker_catalog  enable row level security;
 alter table public.gifts            enable row level security;
 alter table public.inventory_items  enable row level security;
+alter table public.mixtapes         enable row level security;
 
 create or replace function public.is_connected(a uuid, b uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -174,6 +194,10 @@ create policy catalog_read on public.sticker_catalog for select to authenticated
 
 drop policy if exists gifts_read on public.gifts;
 create policy gifts_read on public.gifts for select to authenticated
+  using (sender = auth.uid() or recipient = auth.uid());
+
+drop policy if exists mixtapes_read on public.mixtapes;
+create policy mixtapes_read on public.mixtapes for select to authenticated
   using (sender = auth.uid() or recipient = auth.uid());
 
 drop policy if exists inventory_read on public.inventory_items;
@@ -223,7 +247,7 @@ language plpgsql security definer set search_path = public, auth as $$
 declare
   v_me uuid := public._me();
 begin
-  -- Cascades remove the profile, connections, notes, gifts and inventory.
+  -- Cascades remove the profile, connections, notes, gifts, mixtapes and inventory.
   delete from auth.users where id = v_me;
 end;
 $$;
@@ -360,6 +384,7 @@ begin
   insert into public.blocks (blocker, blocked) values (v_me, p_user) on conflict do nothing;
   delete from public.connections where user_a = least(v_me, p_user) and user_b = greatest(v_me, p_user);
   update public.notes set hidden_for_recipient = true where sender = p_user and recipient = v_me;
+  delete from public.mixtapes where sender = p_user and recipient = v_me and opened_at is null;
   update public.invitations set status = 'expired' where inviter in (v_me, p_user) and status = 'pending'
     and (responded_by is null);
 end;
@@ -599,6 +624,80 @@ begin
 end;
 $$;
 
+-- ───────────────────────────── Mixtapes ─────────────────────────────
+
+drop function if exists public._mixtape_rows(uuid);
+create function public._mixtape_rows(p_viewer uuid)
+returns table (id uuid, sender_id uuid, sender_name text, recipient_id uuid, recipient_name text, title text,
+               dedication text, design jsonb, tracks jsonb, created_at timestamptz, opened_at timestamptz)
+language sql stable security definer set search_path = public as $
+  select m.id, m.sender, s.display_name, m.recipient, r.display_name, m.title, m.dedication, m.design, m.tracks,
+         m.created_at, m.opened_at
+  from public.mixtapes m
+  join public.profiles s on s.id = m.sender
+  join public.profiles r on r.id = m.recipient
+  where m.sender = p_viewer or m.recipient = p_viewer
+  order by m.created_at desc
+  limit 100;
+$;
+revoke all on function public._mixtape_rows(uuid) from public, anon, authenticated;
+
+drop function if exists public.send_mixtape(uuid, text, text, jsonb, jsonb, text);
+create function public.send_mixtape(p_recipient uuid, p_title text, p_dedication text, p_design jsonb, p_tracks jsonb, p_client_key text)
+returns table (id uuid, sender_id uuid, sender_name text, recipient_id uuid, recipient_name text, title text,
+               dedication text, design jsonb, tracks jsonb, created_at timestamptz, opened_at timestamptz)
+language plpgsql security definer set search_path = public as $
+declare
+  v_me uuid := public._me();
+  v_id uuid;
+begin
+  select m.id into v_id from public.mixtapes m where m.sender = v_me and m.client_key = p_client_key;
+  if v_id is null then
+    if not public.is_connected(v_me, p_recipient) then raise exception 'not_connected'; end if;
+    if public.is_blocked(v_me, p_recipient) then raise exception 'blocked'; end if;
+    if p_design is null or jsonb_typeof(p_design) <> 'object' or pg_column_size(p_design) > 2000
+       or p_tracks is null or jsonb_typeof(p_tracks) <> 'array' or pg_column_size(p_tracks) > 30000
+       or char_length(btrim(coalesce(p_title, ''))) not between 1 and 40
+       or char_length(btrim(coalesce(p_dedication, ''))) > 300 then
+      raise exception 'invalid_mixtape';
+    end if;
+    if jsonb_array_length(p_tracks) not between 1 and 30 then raise exception 'invalid_mixtape'; end if;
+    insert into public.mixtapes (sender, recipient, title, dedication, design, tracks, client_key)
+      values (v_me, p_recipient, btrim(p_title), btrim(coalesce(p_dedication, '')), p_design, p_tracks, p_client_key)
+      on conflict (sender, client_key) do nothing
+      returning mixtapes.id into v_id;
+    if v_id is null then
+      select m.id into v_id from public.mixtapes m where m.sender = v_me and m.client_key = p_client_key;
+    end if;
+  end if;
+  return query select r.* from public._mixtape_rows(v_me) r where r.id = v_id;
+end;
+$;
+
+drop function if exists public.my_mixtapes();
+create function public.my_mixtapes()
+returns table (id uuid, sender_id uuid, sender_name text, recipient_id uuid, recipient_name text, title text,
+               dedication text, design jsonb, tracks jsonb, created_at timestamptz, opened_at timestamptz)
+language plpgsql security definer set search_path = public as $
+begin
+  return query select * from public._mixtape_rows(public._me());
+end;
+$;
+
+drop function if exists public.open_mixtape(uuid);
+create function public.open_mixtape(p_id uuid)
+returns table (id uuid, sender_id uuid, sender_name text, recipient_id uuid, recipient_name text, title text,
+               dedication text, design jsonb, tracks jsonb, created_at timestamptz, opened_at timestamptz)
+language plpgsql security definer set search_path = public as $
+declare
+  v_me uuid := public._me();
+begin
+  update public.mixtapes m set opened_at = coalesce(m.opened_at, now()) where m.id = p_id and m.recipient = v_me;
+  if not found then raise exception 'not_found'; end if;
+  return query select r.* from public._mixtape_rows(v_me) r where r.id = p_id;
+end;
+$;
+
 -- ───────────────────────────── Grants ─────────────────────────────
 
 revoke all on all functions in schema public from public, anon;
@@ -608,7 +707,8 @@ grant execute on function
   public.my_connections(), public.remove_connection(uuid), public.block_user(uuid), public.unblock_user(uuid), public.my_blocked(),
   public.publish_listening(jsonb, boolean, integer, text), public.clear_listening(), public.friends_listening(),
   public.send_note(uuid, text, text), public.my_notes(), public.mark_note_read(uuid), public.set_note_saved(uuid, boolean), public.delete_note(uuid),
-  public.my_inventory(), public.send_gift(uuid, text, text, text, text), public.my_gifts(), public.open_gift(uuid)
+  public.my_inventory(), public.send_gift(uuid, text, text, text, text), public.my_gifts(), public.open_gift(uuid),
+  public.send_mixtape(uuid, text, text, jsonb, jsonb, text), public.my_mixtapes(), public.open_mixtape(uuid)
 to authenticated;
 -- Used inside RLS policies, so authenticated must be able to call them.
 grant execute on function public.is_connected(uuid, uuid), public.is_blocked(uuid, uuid), public._me() to authenticated;

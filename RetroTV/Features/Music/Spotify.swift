@@ -13,11 +13,21 @@ import Security
 /// • `PUT /v1/me/player/play` (scope user-modify-playback-state, Premium
 ///   only) starts a song at a position on the user's active device. "Listen
 ///   along" uses it to follow a friend; it is not an official Jam.
+/// • Mixtapes: `GET /v1/search` (max 10 results per page since Feb 2026),
+///   `POST /v1/me/playlists` and `POST /v1/playlists/{id}/items` (scope
+///   playlist-modify-private) turn a received mixtape into a private playlist
+///   in the recipient's own account. Playback stays in Spotify.
+/// • 429 with reason QUOTA_EXCEEDED means the app's quota is used up: stop,
+///   don't retry automatically. A plain 429 means wait Retry-After.
 enum SpotifyConfig {
     static let callbackScheme = "retrotv-spotify"
     static let redirectURI = "retrotv-spotify://callback"
-    static let scopes = ["user-read-currently-playing", "user-read-playback-state", "user-modify-playback-state"]
+    static let scopes = ["user-read-currently-playing", "user-read-playback-state", "user-modify-playback-state",
+                         "playlist-modify-private"]
     static let playbackControlScope = "user-modify-playback-state"
+    static let playlistScope = "playlist-modify-private"
+    /// Search page size; Spotify allows 1…10.
+    static let searchLimit = 10
     static let authorizeURL = URL(string: "https://accounts.spotify.com/authorize")!
     static let tokenURL = URL(string: "https://accounts.spotify.com/api/token")!
     static let apiBase = URL(string: "https://api.spotify.com/v1/")!
@@ -84,6 +94,10 @@ enum SpotifyError: Error, LocalizedError, Equatable {
     case noActiveDevice
     /// Connected before playback control was requested: connect again.
     case missingPlaybackScope
+    /// Connected before playlist access was requested: connect again.
+    case missingPlaylistScope
+    /// The app's Spotify quota is used up for now. Don't retry automatically.
+    case quotaExceeded(retryAfter: TimeInterval)
 
     var errorDescription: String? {
         switch self {
@@ -100,6 +114,8 @@ enum SpotifyError: Error, LocalizedError, Equatable {
         case .premiumRequired: return "Listening along needs Spotify Premium."
         case .noActiveDevice: return "Open Spotify and play anything for a second, then try again: Spotify needs an active device."
         case .missingPlaybackScope: return "Reconnect Spotify once to allow listening along."
+        case .missingPlaylistScope: return "Reconnect Spotify once to allow making playlists."
+        case .quotaExceeded: return "This test app has used up its Spotify allowance for now. Music updates pause for a while; try again later."
         }
     }
 }
@@ -215,36 +231,16 @@ struct SpotifyAPI {
     /// Parses `/me/player/currently-playing`. Podcasts, ads and local files
     /// without an ID come back as `track == nil`.
     static func parseCurrentlyPlaying(_ data: Data, now: Date = .now) throws -> PlaybackSnapshot {
-        struct Image: Decodable { let url: String; let width: Int? }
-        struct Artist: Decodable { let name: String }
-        struct Album: Decodable { let name: String; let images: [Image]? }
-        struct External: Decodable { let spotify: String? }
-        struct Item: Decodable {
-            let id: String?
-            let name: String
-            let duration_ms: Int
-            let artists: [Artist]?
-            let album: Album?
-            let external_urls: External?
-        }
         struct Raw: Decodable {
             let is_playing: Bool
             let progress_ms: Int?
             let currently_playing_type: String?
-            let item: Item?
+            let item: SpotifyTrackItem?
         }
         guard let raw = try? JSONDecoder().decode(Raw.self, from: data) else { throw SpotifyError.invalidResponse }
         var track: TrackInfo?
-        if let item = raw.item, let id = item.id, raw.currently_playing_type ?? "track" == "track" {
-            // Pick a ~300 px image: big enough for the screen, small for the widget.
-            let images = (item.album?.images ?? []).sorted { ($0.width ?? 0) < ($1.width ?? 0) }
-            let art = images.first { ($0.width ?? 0) >= 280 } ?? images.last
-            track = TrackInfo(id: id, title: item.name,
-                              artist: (item.artists ?? []).map(\.name).joined(separator: ", "),
-                              album: item.album?.name ?? "",
-                              artworkURL: art.flatMap { URL(string: $0.url) },
-                              durationMs: max(item.duration_ms, 1),
-                              spotifyURL: item.external_urls?.spotify.flatMap { URL(string: $0) } ?? URL(string: "https://open.spotify.com/track/\(id)"))
+        if let item = raw.item, raw.currently_playing_type ?? "track" == "track" {
+            track = item.trackInfo
         }
         return PlaybackSnapshot(track: track, isPlaying: raw.is_playing && track != nil,
                                 progressMs: raw.progress_ms ?? 0, capturedAt: now, source: .spotify)
@@ -279,8 +275,97 @@ struct SpotifyAPI {
             if text.contains("PREMIUM_REQUIRED") { throw SpotifyError.premiumRequired }
             if text.lowercased().contains("scope") { throw SpotifyError.missingPlaybackScope }
             throw SpotifyError.userNotAllowlisted
-        case 429: throw SpotifyError.rateLimited(retryAfter: max(Double(retryAfter ?? "") ?? 30, 5))
+        case 429: throw rateLimitError(body: body, retryAfter: retryAfter)
         default: throw SpotifyError.server(status)
+        }
+    }
+
+    /// 429: a quota error (stop) or a plain rate limit (wait Retry-After).
+    static func rateLimitError(body: Data, retryAfter: String?) -> SpotifyError {
+        let wait = max(Double(retryAfter?.trimmingCharacters(in: .whitespaces) ?? "") ?? 30, 5)
+        struct Body: Decodable { struct E: Decodable { let reason: String? }; let error: E? }
+        if let parsed = try? JSONDecoder().decode(Body.self, from: body), parsed.error?.reason == "QUOTA_EXCEEDED" {
+            return .quotaExceeded(retryAfter: wait)
+        }
+        return .rateLimited(retryAfter: wait)
+    }
+
+    // MARK: Search and playlists (mixtapes)
+
+    /// Track search, at most `SpotifyConfig.searchLimit` results.
+    func searchTracks(_ query: String, accessToken: String) async throws -> [TrackInfo] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return [] }
+        var c = URLComponents()
+        c.queryItems = [URLQueryItem(name: "q", value: trimmed), URLQueryItem(name: "type", value: "track"),
+                        URLQueryItem(name: "limit", value: String(SpotifyConfig.searchLimit))]
+        let data = try await get("search?\(c.percentEncodedQuery ?? "")", accessToken: accessToken)
+        guard let data else { return [] }
+        return try Self.parseSearch(data)
+    }
+
+    static func parseSearch(_ data: Data) throws -> [TrackInfo] {
+        struct Page: Decodable { let items: [SpotifyTrackItem?]? }
+        struct Raw: Decodable { let tracks: Page? }
+        guard let raw = try? JSONDecoder().decode(Raw.self, from: data) else { throw SpotifyError.invalidResponse }
+        return (raw.tracks?.items ?? []).compactMap { $0?.trackInfo }
+    }
+
+    struct CreatedPlaylist: Equatable {
+        let id: String
+        let url: URL
+    }
+
+    /// Creates a private playlist for the signed-in user and fills it.
+    func createPlaylist(name: String, description: String, trackURIs: [String], accessToken: String) async throws -> CreatedPlaylist {
+        let body = Self.playlistBody(name: name, description: description)
+        let data = try await send("POST", "me/playlists", body: body, accessToken: accessToken, scopeError: .missingPlaylistScope)
+        let playlist = try Self.parseCreatedPlaylist(data)
+        for chunk in stride(from: 0, to: trackURIs.count, by: 100).map({ Array(trackURIs[$0..<min($0 + 100, trackURIs.count)]) }) {
+            _ = try await send("POST", "playlists/\(playlist.id)/items", body: Self.itemsBody(uris: chunk),
+                               accessToken: accessToken, scopeError: .missingPlaylistScope)
+        }
+        return playlist
+    }
+
+    static func playlistBody(name: String, description: String) -> Data {
+        // Spotify rejects descriptions with line breaks; keep it short and on one line.
+        let oneLine = description.replacingOccurrences(of: "\n", with: " ")
+        let body: [String: Any] = ["name": String(name.prefix(100)), "description": String(oneLine.prefix(280)), "public": false]
+        return (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys])) ?? Data()
+    }
+
+    static func itemsBody(uris: [String]) -> Data {
+        (try? JSONSerialization.data(withJSONObject: ["uris": uris], options: [.sortedKeys])) ?? Data()
+    }
+
+    static func parseCreatedPlaylist(_ data: Data) throws -> CreatedPlaylist {
+        struct External: Decodable { let spotify: String? }
+        struct Raw: Decodable { let id: String; let external_urls: External? }
+        guard let raw = try? JSONDecoder().decode(Raw.self, from: data),
+              let url = raw.external_urls?.spotify.flatMap({ URL(string: $0) }) ?? URL(string: "https://open.spotify.com/playlist/\(raw.id)")
+        else { throw SpotifyError.invalidResponse }
+        return CreatedPlaylist(id: raw.id, url: url)
+    }
+
+    private func send(_ method: String, _ path: String, body: Data, accessToken: String, scopeError: SpotifyError) async throws -> Data {
+        guard let url = URL(string: path, relativeTo: SpotifyConfig.apiBase) else { throw SpotifyError.invalidResponse }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        request.timeoutInterval = 20
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw SpotifyError.invalidResponse }
+        switch http.statusCode {
+        case 200..<300: return data
+        case 401: throw SpotifyError.notAuthorized
+        case 403:
+            let text = (String(data: data, encoding: .utf8) ?? "").lowercased()
+            throw text.contains("scope") ? scopeError : SpotifyError.userNotAllowlisted
+        case 429: throw Self.rateLimitError(body: data, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+        default: throw SpotifyError.server(http.statusCode)
         }
     }
 
@@ -297,9 +382,37 @@ struct SpotifyAPI {
         case 401: throw SpotifyError.notAuthorized
         case 403: throw SpotifyError.userNotAllowlisted
         case 429:
-            let retry = Double(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 30
-            throw SpotifyError.rateLimited(retryAfter: max(retry, 5))
+            throw Self.rateLimitError(body: data, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
         default: throw SpotifyError.server(http.statusCode)
         }
+    }
+}
+
+/// A track object as the Web API returns it (currently playing, search).
+struct SpotifyTrackItem: Decodable {
+    struct Image: Decodable { let url: String; let width: Int? }
+    struct Artist: Decodable { let name: String }
+    struct Album: Decodable { let name: String; let images: [Image]? }
+    struct External: Decodable { let spotify: String? }
+
+    let id: String?
+    let name: String
+    let duration_ms: Int
+    let artists: [Artist]?
+    let album: Album?
+    let external_urls: External?
+
+    /// nil for local files without an ID.
+    var trackInfo: TrackInfo? {
+        guard let id else { return nil }
+        // Pick a ~300 px image: big enough for the screen, small for the widget.
+        let images = (album?.images ?? []).sorted { ($0.width ?? 0) < ($1.width ?? 0) }
+        let art = images.first { ($0.width ?? 0) >= 280 } ?? images.last
+        return TrackInfo(id: id, title: name,
+                         artist: (artists ?? []).map(\.name).joined(separator: ", "),
+                         album: album?.name ?? "",
+                         artworkURL: art.flatMap { URL(string: $0.url) },
+                         durationMs: max(duration_ms, 1),
+                         spotifyURL: external_urls?.spotify.flatMap { URL(string: $0) } ?? URL(string: "https://open.spotify.com/track/\(id)"))
     }
 }

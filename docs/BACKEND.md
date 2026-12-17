@@ -31,8 +31,15 @@ $25/month if that becomes a problem. Nothing is paid until you choose it.
 
 ## Data kept on the server
 
-Display name, connections, invitations, blocks, notes, gifts, sticker
+Display name, connections, invitations, blocks, notes, gifts, mixtapes
+(title, dedication, case design and the Spotify song list), sticker
 ownership, and (only when "Share my listening" is on) the current track.
 Photos, videos, Home Screen screenshots, wallpaper crops, custom stickers and
 Spotify tokens never leave the device. `delete_account()` deletes the auth
 user; foreign keys cascade to every row the user owns.
+
+Same Frequency adds no server data: each iPhone compares its own playback
+with the listening status friends already share. Mixtapes need the
+`mixtapes` table and the `send_mixtape`, `my_mixtapes` and
+`open_mixtape` functions from `schema.sql` (re-run it; it is safe to run
+again). Until then the app keeps working and only mixtapes are missing.

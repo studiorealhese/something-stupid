@@ -22,11 +22,15 @@ struct SettingsView: View {
                         .accessibilityIdentifier("settings.widget")
                     row("Spotify", spotifySubtitle) { SpotifyConnectView() }
                     row("Friends", "\(app.social.connections.count) connected") { AccountView() }
+                    row("Same frequency", sameFrequencySubtitle) { SameFrequencySettingsView() }
+                        .accessibilityIdentifier("settings.sameFrequency")
                     row("Privacy", "Sharing, blocked people, your data") { PrivacyView() }
                     row("Accessibility", "Motion and haptics") { AccessibilitySettingsView() }
                 }
                 Section("About") {
                     NavigationLink("How the floating effect works") { FloatingLimitationsView() }
+                    NavigationLink("Diagnostics") { DiagnosticsView() }
+                        .accessibilityIdentifier("settings.diagnostics")
                     LabeledContent("Version", value: Self.versionString)
                     if app.social.isDemoBackend {
                         Text("Demo mode: no server is connected in this build. Friends, notes and gifts are simulated on this iPhone.")
@@ -41,6 +45,12 @@ struct SettingsView: View {
             }
         }
         .kitSheet()
+    }
+
+    private var sameFrequencySubtitle: String {
+        let s = app.sameFrequencySettings
+        guard s.detectionEnabled else { return "Off" }
+        return "\(s.displayLabel) · alerts \(s.alertsEnabled ? "on" : "off")"
     }
 
     private var spotifySubtitle: String {
@@ -209,7 +219,7 @@ struct PrivacyView: View {
             Section {
                 Text("Stays on this iPhone: photos, videos, Home Screen screenshots, wallpaper crops, custom stickers, Spotify tokens (Keychain).")
                 Text("Sent to LRCLIB to find lyrics (test version): the song title, artist, album and length, nothing about you.")
-                Text("Stored on our server when connected: your display name, friend connections, notes, gifts, sticker ownership, and your listening status if you share it.")
+                Text("Stored on our server when connected: your display name, friend connections, notes, gifts, mixtapes (title, dedication, design and song list), sticker ownership, and your listening status if you share it. Same Frequency is worked out on your iPhone from the listening your friends already share.")
             } header: {
                 Text("Your data")
             }

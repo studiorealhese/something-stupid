@@ -310,6 +310,51 @@ final class SupabaseBackend: SocialBackend {
         return item
     }
 
+    // MARK: Mixtapes
+
+    private struct MixtapeRow: Decodable {
+        let id: String
+        let senderId: String
+        let senderName: String
+        let recipientId: String
+        let recipientName: String
+        let title: String
+        let dedication: String
+        let design: MixtapeDesign
+        let tracks: [MixtapeTrack]
+        let createdAt: Date
+        let openedAt: Date?
+
+        var mixtape: Mixtape {
+            Mixtape(id: id, sender: Profile(id: senderId.lowercased(), displayName: senderName),
+                    recipient: Profile(id: recipientId.lowercased(), displayName: recipientName), title: title,
+                    dedication: dedication, design: design, tracks: tracks, createdAt: createdAt, openedAt: openedAt)
+        }
+    }
+
+    func sendMixtape(_ draft: MixtapeDraft, to recipientID: String, idempotencyKey: String) async throws -> Mixtape {
+        let clean = try MixtapeRules.validate(draft)
+        let design = try JSONSerialization.jsonObject(with: JSONEncoder().encode(clean.design))
+        let tracks = try JSONSerialization.jsonObject(with: JSONEncoder().encode(clean.tracks))
+        let rows: [MixtapeRow] = try await rpc("send_mixtape", [
+            "p_recipient": recipientID, "p_title": clean.title, "p_dedication": clean.dedication,
+            "p_design": design, "p_tracks": tracks, "p_client_key": idempotencyKey,
+        ])
+        guard let tape = rows.first?.mixtape else { throw SocialError.server("The mixtape wasn't sent.") }
+        return tape
+    }
+
+    func mixtapes() async throws -> [Mixtape] {
+        let rows: [MixtapeRow] = try await rpc("my_mixtapes", [:])
+        return rows.map(\.mixtape)
+    }
+
+    func openMixtape(_ id: String) async throws -> Mixtape {
+        let rows: [MixtapeRow] = try await rpc("open_mixtape", ["p_id": id])
+        guard let tape = rows.first?.mixtape else { throw SocialError.notFound }
+        return tape
+    }
+
     // MARK: Transport
 
     private func validToken() async throws -> String {
@@ -429,6 +474,7 @@ final class SupabaseBackend: SocialBackend {
         case "note_too_long": return .noteTooLong
         case "sticker_unavailable": return .stickerUnavailable
         case "not_found": return .notFound
+        case "invalid_mixtape": return .invalidMixtape("That mixtape can't be sent. Check the title, dedication and songs.")
         case "invalid_name": return .server("Choose a name between 1 and 30 characters.")
         default: return .server("Something went wrong on the server (\(status)).")
         }

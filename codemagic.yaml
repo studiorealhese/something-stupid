@@ -65,7 +65,9 @@ workflows:
             -destination "id=$SIM_UDID" \
             -resultBundlePath build/RetroTV.xcresult \
             CODE_SIGNING_ALLOWED=NO \
-            clean test | xcpretty --report junit --output build/test-results/junit.xml
+            clean test | xcpretty --report junit --output build/test-results/junit.xml \
+            || echo "TESTS_FAILED=1" >> "$CM_ENV"
+          # Failures are reported by the last step, after screenshots are exported.
         test_report: build/test-results/*.xml
       - name: Export review screenshots
         script: |
@@ -90,6 +92,10 @@ workflows:
       - name: Zip test result bundle
         script: |
           cd build && zip -qry RetroTV-xcresult.zip RetroTV.xcresult || true
+      - name: Fail the build if any test failed
+        script: |
+          if [ "${TESTS_FAILED:-0}" = "1" ]; then echo "Some tests failed: see the test report and screenshots."; exit 1; fi
+          echo "All tests passed."
     artifacts:
       - build/screenshots.zip
       - build/screenshots/*.png

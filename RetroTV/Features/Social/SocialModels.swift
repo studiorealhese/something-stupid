@@ -171,6 +171,106 @@ struct Gift: Codable, Hashable, Identifiable {
     var isOpened: Bool { openedAt != nil }
 }
 
+// MARK: - Mixtapes
+
+enum MixtapeFormat: String, Codable, CaseIterable, Identifiable {
+    case cassette, cd
+    var id: String { rawValue }
+    var displayName: String { self == .cd ? "CD" : "Cassette" }
+}
+
+/// One song on a mixtape. Playback always happens in Spotify.
+struct MixtapeTrack: Codable, Hashable, Identifiable {
+    var id: String
+    var title: String
+    var artist: String
+    var durationMs: Int
+    var spotifyURL: URL?
+
+    init(id: String, title: String, artist: String, durationMs: Int, spotifyURL: URL? = nil) {
+        self.id = id; self.title = title; self.artist = artist; self.durationMs = durationMs; self.spotifyURL = spotifyURL
+    }
+
+    init(_ track: TrackInfo) {
+        self.init(id: track.id, title: track.title, artist: track.artist, durationMs: track.durationMs, spotifyURL: track.spotifyURL)
+    }
+
+    /// Fictional demo songs are not on Spotify.
+    var isDemo: Bool { id.hasPrefix("demo-") }
+    /// Real Spotify track IDs are 22 base-62 characters.
+    var isSpotifyTrack: Bool { !isDemo && id.count == 22 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } }
+    var uri: String { "spotify:track:\(id)" }
+    /// Opens this song in the Spotify app (or web player).
+    var openURL: URL? {
+        guard isSpotifyTrack else { return nil }
+        return spotifyURL ?? URL(string: "https://open.spotify.com/track/\(id)")
+    }
+}
+
+/// How the cassette or CD looks. Black and white by default.
+struct MixtapeDesign: Codable, Hashable {
+    var format: MixtapeFormat = .cassette
+    var shellColor: TVColor = TVColor(hex: 0x2A2A2A)
+    var labelColor: TVColor = TVColor(hex: 0xFFFFFF)
+    /// Up to three catalogue stickers stuck on the case.
+    var stickerIDs: [String] = []
+
+    static let maxStickers = 3
+    static let colorPresets: [TVColor] = ([0xFFFFFF, 0xDDDDDD, 0xA8A8A8, 0x555555, 0x2A2A2A, 0x111111] as [UInt32]).map { TVColor(hex: $0) }
+}
+
+/// What the sender composes.
+struct MixtapeDraft: Codable, Hashable {
+    var title: String = ""
+    var dedication: String = ""
+    var design = MixtapeDesign()
+    var tracks: [MixtapeTrack] = []
+}
+
+struct Mixtape: Codable, Hashable, Identifiable {
+    var id: String
+    var sender: Profile
+    var recipient: Profile
+    var title: String
+    var dedication: String
+    var design: MixtapeDesign
+    var tracks: [MixtapeTrack]
+    var createdAt: Date
+    var openedAt: Date?
+
+    var isOpened: Bool { openedAt != nil }
+    var totalDurationMs: Int { tracks.reduce(0) { $0 + $1.durationMs } }
+    var spotifyTracks: [MixtapeTrack] { tracks.filter(\.isSpotifyTrack) }
+}
+
+enum MixtapeRules {
+    static let maxTitle = 40
+    static let maxDedication = 300
+    static let maxTracks = 30
+
+    /// Trims, removes duplicate songs and unknown stickers, and checks limits.
+    static func validate(_ draft: MixtapeDraft) throws -> MixtapeDraft {
+        var clean = draft
+        clean.title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        clean.dedication = draft.dedication.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.title.isEmpty else { throw SocialError.invalidMixtape("Give your mixtape a title.") }
+        guard clean.title.count <= maxTitle else { throw SocialError.invalidMixtape("Titles can be up to \(maxTitle) characters.") }
+        guard clean.dedication.count <= maxDedication else {
+            throw SocialError.invalidMixtape("Dedications can be up to \(maxDedication) characters.")
+        }
+        var seen = Set<String>()
+        clean.tracks = draft.tracks.filter { seen.insert($0.id).inserted }
+        guard !clean.tracks.isEmpty else { throw SocialError.invalidMixtape("Add at least one song.") }
+        guard clean.tracks.count <= maxTracks else { throw SocialError.invalidMixtape("A mixtape holds up to \(maxTracks) songs.") }
+        var stickers: [String] = []
+        for id in draft.design.stickerIDs where !stickers.contains(id) {
+            if let def = StickerDefinition.find(id), !def.isPremium { stickers.append(id) }
+        }
+        clean.design.stickerIDs = Array(stickers.prefix(MixtapeDesign.maxStickers))
+        return clean
+    }
+}
+
 enum SocialError: Error, LocalizedError, Equatable {
     case notSignedIn
     case invitationNotFound
@@ -182,6 +282,7 @@ enum SocialError: Error, LocalizedError, Equatable {
     case emptyNote
     case noteTooLong
     case stickerUnavailable
+    case invalidMixtape(String)
     case notFound
     case network(String)
     case server(String)
@@ -198,6 +299,7 @@ enum SocialError: Error, LocalizedError, Equatable {
         case .emptyNote: return "Write something first."
         case .noteTooLong: return "Notes can be up to \(Note.maxLength) characters."
         case .stickerUnavailable: return "That sticker isn't available to send."
+        case .invalidMixtape(let message): return message
         case .notFound: return "It's no longer there."
         case .network(let message): return message
         case .server(let message): return message
@@ -241,6 +343,10 @@ protocol SocialBackend: AnyObject {
     func sendGift(stickerID: String, to recipientID: String, message: String, wrapping: GiftWrapping, idempotencyKey: String) async throws -> Gift
     func gifts() async throws -> [Gift]
     func openGift(_ id: String) async throws -> InventoryItem
+
+    func sendMixtape(_ draft: MixtapeDraft, to recipientID: String, idempotencyKey: String) async throws -> Mixtape
+    func mixtapes() async throws -> [Mixtape]
+    func openMixtape(_ id: String) async throws -> Mixtape
 }
 
 enum SocialBackendKind: Equatable {

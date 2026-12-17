@@ -18,6 +18,9 @@ final class LocalDemoBackend: SocialBackend {
         var gifts: [Gift] = []
         var giftKeys: [String: String] = [:]
         var myListening: PlaybackSnapshot?
+        /// Optional so files saved by older versions still load.
+        var mixtapes: [Mixtape]?
+        var mixtapeKeys: [String: String]?
     }
 
     let kind: SocialBackendKind = .localDemo
@@ -65,6 +68,7 @@ final class LocalDemoBackend: SocialBackend {
         state.notes = [welcome]
         state.gifts = [Gift(id: UUID().uuidString, sender: Self.alex, recipient: me, stickerID: "star",
                             message: "A demo gift from Alex.", wrapping: .box, createdAt: t, openedAt: nil)]
+        state.mixtapes = [Self.demoMixtape(to: me, at: t)]
         persist()
         return me
     }
@@ -143,6 +147,7 @@ final class LocalDemoBackend: SocialBackend {
         state.connections.removeAll { $0.friend.id == userID }
         state.notes.removeAll { $0.sender.id == userID }
         state.gifts.removeAll { $0.sender.id == userID && !$0.isOpened }
+        state.mixtapes?.removeAll { $0.sender.id == userID && !$0.isOpened }
         persist()
     }
 
@@ -160,10 +165,16 @@ final class LocalDemoBackend: SocialBackend {
     }
 
     func friendsListening() async throws -> [FriendListening] {
-        guard state.connections.contains(where: { $0.friend.id == Self.jules.id }) else { return [] }
-        // Jules listens to the demo radio a little behind you; Alex is offline.
-        let jules = MusicModel.demoSnapshot(at: now(), epoch: demoEpoch, offsetSeconds: -30)
-        return [FriendListening(userID: Self.jules.id, snapshot: jules)]
+        // Jules listens to the demo radio 30 s behind you (same song, not in
+        // sync); Alex is 1.5 s behind, so Same Frequency can be tried in demo.
+        var result: [FriendListening] = []
+        if state.connections.contains(where: { $0.friend.id == Self.jules.id }) {
+            result.append(FriendListening(userID: Self.jules.id, snapshot: MusicModel.demoSnapshot(at: now(), epoch: demoEpoch, offsetSeconds: -30)))
+        }
+        if state.connections.contains(where: { $0.friend.id == Self.alex.id }) {
+            result.append(FriendListening(userID: Self.alex.id, snapshot: MusicModel.demoSnapshot(at: now(), epoch: demoEpoch, offsetSeconds: -1.5)))
+        }
+        return result
     }
 
     // MARK: Notes
@@ -253,5 +264,54 @@ final class LocalDemoBackend: SocialBackend {
         state.inventory.append(item)
         persist()
         return item
+    }
+
+    // MARK: Mixtapes
+
+    static func demoMixtape(to me: Profile, at date: Date) -> Mixtape {
+        var design = MixtapeDesign()
+        design.shellColor = TVColor(hex: 0xDDDDDD)
+        design.stickerIDs = ["heart", "star"]
+        return Mixtape(id: "demo-mixtape-\(UUID().uuidString)", sender: jules, recipient: me, title: "Songs for slow mornings",
+                       dedication: "A demo mixtape from Jules. Real mixtapes hold real Spotify songs, and you can open them as a playlist in Spotify.",
+                       design: design, tracks: DemoCatalog.tracks.map { MixtapeTrack($0) }, createdAt: date, openedAt: nil)
+    }
+
+    func sendMixtape(_ draft: MixtapeDraft, to recipientID: String, idempotencyKey: String) async throws -> Mixtape {
+        let me = try requireMe()
+        if let existing = state.mixtapeKeys?[idempotencyKey], let tape = state.mixtapes?.first(where: { $0.id == existing }) {
+            return tape
+        }
+        let clean = try MixtapeRules.validate(draft)
+        guard let friend = state.connections.first(where: { $0.friend.id == recipientID })?.friend else { throw SocialError.notConnected }
+        let tape = Mixtape(id: UUID().uuidString, sender: me, recipient: friend, title: clean.title, dedication: clean.dedication,
+                           design: clean.design, tracks: clean.tracks, createdAt: now(), openedAt: nil)
+        state.mixtapes = (state.mixtapes ?? []) + [tape]
+        var keys = state.mixtapeKeys ?? [:]
+        keys[idempotencyKey] = tape.id
+        state.mixtapeKeys = keys
+        persist()
+        return tape
+    }
+
+    func mixtapes() async throws -> [Mixtape] {
+        let me = try requireMe()
+        if state.mixtapes == nil {
+            // Accounts made before mixtapes existed get the demo one too.
+            state.mixtapes = [Self.demoMixtape(to: me, at: now())]
+            persist()
+        }
+        return state.mixtapes ?? []
+    }
+
+    func openMixtape(_ id: String) async throws -> Mixtape {
+        let me = try requireMe()
+        guard var list = state.mixtapes, let index = list.firstIndex(where: { $0.id == id && $0.recipient.id == me.id }) else {
+            throw SocialError.notFound
+        }
+        if list[index].openedAt == nil { list[index].openedAt = now() }
+        state.mixtapes = list
+        persist()
+        return list[index]
     }
 }

@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import Observation
 import SwiftUI
+import UserNotifications
 import WidgetKit
 
 /// The app's single source of truth. Owns the feature models and keeps the
@@ -24,6 +25,22 @@ final class AppModel {
     /// Friend whose music my Spotify follows ("Listen along"), if any.
     private(set) var listeningAlongWith: String?
     private(set) var listenAlongMessage: String?
+    /// Same Frequency: who I'm confirmed to be listening with right now.
+    private(set) var sameFrequency = SameFrequencyDetector()
+    var sameFrequencySettings: SameFrequencySettings {
+        didSet {
+            sameFrequencySettings.save(to: defaults)
+            if !sameFrequencySettings.detectionEnabled { sameFrequency.reset() }
+            updatePolling()
+            syncWidget(renderSnapshots: false)
+        }
+    }
+    /// Diagnostics: a stamp shown on the widget for two minutes.
+    var widgetPing: Date? {
+        didSet { syncWidget(renderSnapshots: false) }
+    }
+    /// Banner shown on the home screen when a Same Frequency session starts.
+    var sameFrequencyBanner: SameFrequencyBanner?
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let widgetSync: WidgetSync
@@ -32,6 +49,10 @@ final class AppModel {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var listenAlongTask: Task<Void, Never>?
     @ObservationIgnored private var lastListenAlongPlay: Date = .distantPast
+    @ObservationIgnored private var isActive = false
+    @ObservationIgnored private var lastAlert: [String: Date] = [:]
+    /// No second alert for the same friend within this time.
+    static let alertCooldown: TimeInterval = 20 * 60
 
     static let refreshTaskID = "com.studiorealhese.retrotv.refresh"
 
@@ -45,6 +66,7 @@ final class AppModel {
         widgetSync = WidgetSync(store: widgetStore)
         artwork = ArtworkCache(store: widgetStore)
         hasOnboarded = defaults.bool(forKey: "app.hasOnboarded")
+        sameFrequencySettings = SameFrequencySettings.load(from: defaults)
         wire()
     }
 
@@ -88,14 +110,17 @@ final class AppModel {
         }
         music.onChange = { [weak self] in
             guard let self else { return }
-            Task {
-                await self.channelContentChanged()
-                await self.social.publish(self.music.snapshot)
-            }
+            Task { await self.channelContentChanged() }
+        }
+        music.onPoll = { [weak self] in
+            guard let self else { return }
+            self.evaluateSameFrequency()
+            Task { await self.social.publish(self.music.snapshot) }
         }
         social.onChange = { [weak self] in
             guard let self else { return }
             self.customization.pruneDecorations(owned: Set(self.social.allStickers.map(\.id)))
+            self.evaluateSameFrequency()
             Task { await self.channelContentChanged() }
             self.syncWidget(renderSnapshots: false)
         }
@@ -115,6 +140,7 @@ final class AppModel {
     }
 
     func setActive(_ active: Bool) {
+        isActive = active
         if active {
             music.startPolling()
             social.startPolling()
@@ -134,6 +160,7 @@ final class AppModel {
         await social.refreshAll()
         await music.refreshNow()
         await social.publish(music.snapshot)
+        evaluateSameFrequency()
         await channelContentChanged()
         await social.notifyAboutNewItems()
         syncWidget(renderSnapshots: false)
@@ -166,7 +193,7 @@ final class AppModel {
         guard music.isSpotifyConnected else { listenAlongMessage = "Connect Spotify first."; return }
         guard music.canControlPlayback else { listenAlongMessage = SpotifyError.missingPlaybackScope.errorDescription; return }
         listeningAlongWith = friendID
-        social.fastPolling = true
+        updatePolling()
         customization.channelID = friendID
         await social.refreshAll()
         await followStep(force: true)
@@ -184,8 +211,73 @@ final class AppModel {
         listenAlongTask?.cancel()
         listenAlongTask = nil
         listeningAlongWith = nil
-        social.fastPolling = false
+        updatePolling()
         listenAlongMessage = message
+    }
+
+    // MARK: Same Frequency
+
+    /// Compares my latest listening with my friends' and updates the
+    /// shared-listening state. Called after every Spotify poll and friends refresh.
+    func evaluateSameFrequency(at date: Date = .now) {
+        guard sameFrequencySettings.detectionEnabled else { return }
+        let connected = Set(social.connections.map(\.friend.id))
+        let friends = social.friendListening.filter { connected.contains($0.key) }
+        let before = sameFrequency.confirmed
+        let events = sameFrequency.observe(mine: music.snapshot, friends: friends, at: date)
+        for event in events {
+            if case .started(let id) = event { announce(friendID: id, at: date) }
+        }
+        updatePolling()
+        if sameFrequency.confirmed != before { syncWidget(renderSnapshots: false) }
+    }
+
+    /// Faster friend refreshes and listening reports only while they matter.
+    private func updatePolling() {
+        if listeningAlongWith != nil || sameFrequency.hasCandidates {
+            social.pollInterval = 5
+        } else if sameFrequency.isActive {
+            social.pollInterval = 10
+        } else {
+            social.pollInterval = 20
+        }
+        social.publishInterval = sameFrequency.isActive ? 8 : 30
+    }
+
+    private func announce(friendID: String, at date: Date) {
+        guard sameFrequencySettings.alertsEnabled, let friend = social.friend(friendID) else { return }
+        if let last = lastAlert[friendID], date.timeIntervalSince(last) < Self.alertCooldown { return }
+        lastAlert[friendID] = date
+        let title = "You + \(friend.displayName): \(sameFrequencySettings.displayLabel)"
+        if isActive {
+            sameFrequencyBanner = SameFrequencyBanner(text: title)
+        } else {
+            let song = music.snapshot?.track?.title
+            Task {
+                let center = UNUserNotificationCenter.current()
+                let settings = await center.notificationSettings()
+                guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+                let content = UNMutableNotificationContent()
+                content.title = title
+                content.body = song.map { "You're both listening to “\($0)” right now." } ?? "You're listening to the same thing right now."
+                try? await center.add(UNNotificationRequest(identifier: "same-frequency-\(friendID)", content: content, trigger: nil))
+            }
+        }
+    }
+
+    // MARK: Mixtapes
+
+    /// Opens a received mixtape in Spotify as a private playlist in my own
+    /// account (made once, then reused). Playback happens in Spotify.
+    func playlistURL(for mixtape: Mixtape) async throws -> URL {
+        let key = "mixtape.playlist.\(mixtape.id)"
+        if let saved = defaults.string(forKey: key), let url = URL(string: saved) { return url }
+        let uris = mixtape.spotifyTracks.map(\.uri)
+        guard !uris.isEmpty else { throw SocialError.invalidMixtape("These are demo songs, so there's nothing to open in Spotify.") }
+        let description = "A mixtape from \(mixtape.sender.displayName), made with Something Stupid."
+        let url = try await music.createPlaylist(name: mixtape.title, description: description, trackURIs: uris)
+        defaults.set(url.absoluteString, forKey: key)
+        return url
     }
 
     private func followStep(force: Bool) async {
@@ -197,7 +289,7 @@ final class AppModel {
             return
         }
         guard theirs.isPlaying else { return }
-        if ScreenStateBuilder.togetherness(mine: music.snapshot, theirs: theirs, at: now) == .inSync { return }
+        if case .match = SameFrequencyDetector.compare(mine: music.snapshot, theirs: theirs, at: now) { return }
         guard force || now.timeIntervalSince(lastListenAlongPlay) > 10 else { return }
         lastListenAlongPlay = now
         do {
@@ -215,7 +307,9 @@ final class AppModel {
                            displayMode: customization.displayMode, myName: social.me?.displayName ?? "Me",
                            mySnapshot: music.snapshot, needsConnection: music.needsConnection,
                            connections: social.connections, friendListening: social.friendListening,
-                           lyrics: channelLyrics, artworkFileName: artwork.fileName)
+                           lyrics: channelLyrics, artworkFileName: artwork.fileName,
+                           sameFrequency: sameFrequencySettings.detectionEnabled ? sameFrequency.confirmed : [:],
+                           sameFrequencySettings: sameFrequencySettings)
     }
 
     var channels: [Channel] { screenBuilder.channels }
@@ -269,7 +363,8 @@ final class AppModel {
         state.lyricSchedule = timeline.schedule
         state.playbackEndsAt = timeline.endsAt
         state.unreadNotes = social.unreadNotes.count
-        state.unopenedGifts = social.unopenedGifts.count
+        state.unopenedGifts = social.unopenedSurprises
+        if let ping = widgetPing, Date.now.timeIntervalSince(ping) < 120 { state.diagnosticPing = ping }
         widgetSync.write(state)
     }
 }
@@ -347,6 +442,7 @@ final class WidgetSync {
         reloadTask = Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled else { return }
+            WidgetDiagnostics.recordReloadRequest(in: self.store)
             WidgetCenter.shared.reloadAllTimelines()
         }
     }

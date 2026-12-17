@@ -16,6 +16,8 @@ struct WidgetTVArtwork {
     var albumArt: CGImage?
     var unreadNotes: Int = 0
     var unopenedGifts: Int = 0
+    /// Diagnostics stamp (Settings → Diagnostics → Ping the widget).
+    var ping: Date?
 }
 
 /// The exact view the widget renders. The app's setup preview uses the same
@@ -52,6 +54,15 @@ struct WidgetFaceView: View {
                         tinted(Image(decorative: decor, scale: 1).resizable().interpolation(.high))
                             .frame(width: frame.width, height: frame.height)
                             .position(x: frame.midX, y: frame.midY)
+                    }
+                    if let ping = artwork.ping {
+                        Text("ping \(ping.formatted(date: .omitted, time: .standard))")
+                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 4)
+                            .background(Color.white.opacity(0.85), in: RoundedRectangle(cornerRadius: 3))
+                            .foregroundStyle(Color.black)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                            .padding(.bottom, 4)
                     }
                     if artwork.unreadNotes > 0 || artwork.unopenedGifts > 0 {
                         MailBadge(gift: artwork.unreadNotes == 0)

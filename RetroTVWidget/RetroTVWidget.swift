@@ -71,6 +71,8 @@ struct RetroTVProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: TVWidgetIntent, in context: Context) async -> Timeline<RetroTVEntry> {
         let builder = WidgetTimelineBuilder(context: context, appearance: configuration.appearance)
+        WidgetDiagnostics.recordBuild(.init(builtAt: .now, family: builder.size.rawValue, stateUpdatedAt: builder.state?.updatedAt,
+                                            ping: builder.state?.diagnosticPing), in: builder.store)
         let entries = builder.entries(from: .now, limit: 40)
         let next = builder.nextReload(after: entries.last?.date ?? .now)
         return Timeline(entries: entries.isEmpty ? [placeholder(in: context)] : entries, policy: .after(next))
@@ -127,7 +129,8 @@ struct WidgetTimelineBuilder {
             var art = WidgetTVArtwork(body: body, decor: decor, screen: screenState(state, at: date),
                                       screenBackground: state.screenBackground, screenColor: state.appearanceScreenColor,
                                       lyricsStyle: state.lyricsStyle, screenImage: nil, albumArt: album,
-                                      unreadNotes: state.unreadNotes, unopenedGifts: state.unopenedGifts)
+                                      unreadNotes: state.unreadNotes, unopenedGifts: state.unopenedGifts,
+                                      ping: state.diagnosticPing.flatMap { date.timeIntervalSince($0) < 300 ? $0 : nil })
             if !photoImages.isEmpty {
                 let slot = Int(date.timeIntervalSince1970 / Self.photoInterval)
                 art.screenImage = photoImages[slot % photoImages.count]

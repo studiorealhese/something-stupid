@@ -211,6 +211,114 @@ final class RetroTVUITests: XCTestCase {
         }
     }
 
+    /// Same Frequency (demo Alex listens 1.5 s behind you) and Mixtapes.
+    func testCaptureSameFrequencyAndMixtapeScreenshots() {
+        continueAfterFailure = true
+        let app = launch(onboarding: true)
+        XCTAssertTrue(app.buttons["onboarding.start"].waitForExistence(timeout: 5))
+        app.buttons["onboarding.start"].tap()
+        app.buttons["onboarding.permissionsContinue"].tap()
+        let name = app.textFields["onboarding.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Sam")
+        app.buttons["onboarding.create"].tap()
+        XCTAssertTrue(app.buttons["drawer.0"].waitForExistence(timeout: 10))
+
+        // Confirmed only after several fresh readings, so give it time.
+        let banner = app.descendants(matching: .any)["home.sameFrequencyBanner"]
+        if banner.waitForExistence(timeout: 50) {
+            shot(app, "16-same-frequency-banner")
+        } else {
+            XCTFail("Same Frequency with demo Alex should be confirmed within 50 s")
+        }
+        pause(5)
+        shot(app, "17-home-same-frequency")
+        let screen = app.descendants(matching: .any)["tv.screen"]
+        XCTAssertTrue(screen.label.contains("Same frequency"), "the TV shows the indicator: \(screen.label)")
+        XCTAssertFalse(screen.label.contains("Jam"), "never claims an official Spotify Jam")
+
+        app.buttons["home.friends"].tap()
+        pause(1.5)
+        shot(app, "18-friends-same-frequency")
+        let alex = app.buttons["friends.together.03"]
+        if alex.waitForExistence(timeout: 5) {
+            alex.tap()
+            pause(1.5)
+            shot(app, "19-listen-together-alex")
+            closeSheet(app)
+        }
+        pause(0.8)
+        closeSheet(app)
+        pause(1)
+
+        app.buttons["home.settings"].tap()
+        let sameFrequency = app.buttons["settings.sameFrequency"]
+        if sameFrequency.waitForExistence(timeout: 5) {
+            sameFrequency.tap()
+            pause(1)
+            shot(app, "20-settings-same-frequency")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
+        if app.buttons["settings.done"].waitForExistence(timeout: 3) { app.buttons["settings.done"].tap() }
+        pause(1)
+
+        app.buttons["drawer.1"].tap()
+        let make = app.buttons["gifts.makeMixtape"]
+        XCTAssertTrue(make.waitForExistence(timeout: 5))
+        pause(0.8)
+        shot(app, "21-gift-drawer-mixtape")
+        let tape = app.buttons["gifts.mixtape.Jules"]
+        if tape.waitForExistence(timeout: 5) {
+            tape.tap()
+            let unwrap = app.buttons["mixtape.unwrap"]
+            if unwrap.waitForExistence(timeout: 5) {
+                shot(app, "22-mixtape-wrapped")
+                unwrap.tap()
+                pause(1.5)
+                shot(app, "23-mixtape-open")
+                app.swipeUp()
+                pause(0.8)
+                shot(app, "24-mixtape-tracks")
+            }
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            pause(0.8)
+        }
+
+        make.tap()
+        let title = app.textFields["mixtape.title"]
+        if title.waitForExistence(timeout: 5) {
+            title.tap()
+            title.typeText("Songs for you\n")
+            for id in ["mixtape.sticker.heart", "mixtape.sticker.cassette"] {
+                let sticker = app.buttons[id]
+                if sticker.exists { sticker.tap() }
+            }
+            pause(0.8)
+            shot(app, "25-mixtape-compose")
+            let add = app.buttons["mixtape.addSongs"]
+            if !add.isHittable { app.swipeUp() }
+            add.tap()
+            let song = app.buttons["mixtape.song.demo-little-song"].firstMatch
+            if song.waitForExistence(timeout: 5) {
+                song.tap()
+                app.buttons["mixtape.song.demo-static"].firstMatch.tap()
+                pause(0.6)
+                shot(app, "26-mixtape-songs")
+                app.buttons["mixtape.pickerDone"].tap()
+            }
+            pause(0.8)
+            app.swipeUp()
+            pause(0.6)
+            shot(app, "27-mixtape-compose-songs")
+            let send = app.buttons["mixtape.send"]
+            XCTAssertTrue(send.isEnabled, "title and songs are set, so it can be sent")
+            send.tap()
+            pause(2)
+            shot(app, "28-mixtape-sent")
+        }
+    }
+
     private func shot(_ app: XCUIApplication, _ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

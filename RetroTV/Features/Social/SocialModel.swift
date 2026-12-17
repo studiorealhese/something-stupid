@@ -13,6 +13,7 @@ final class SocialModel {
     private(set) var friendListening: [String: PlaybackSnapshot] = [:]
     private(set) var notes: [Note] = []
     private(set) var gifts: [Gift] = []
+    private(set) var mixtapes: [Mixtape] = []
     private(set) var inventory: [InventoryItem] = []
     private(set) var customStickers: [InventoryItem] = []
     private(set) var blocked: [Profile] = []
@@ -29,9 +30,13 @@ final class SocialModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fileStore: JSONFileStore
     @ObservationIgnored private var pollTask: Task<Void, Never>?
-    /// Refresh every 5 s instead of 20 s (while listening along).
-    @ObservationIgnored var fastPolling = false
-    @ObservationIgnored private var lastPublished: (trackID: String?, playing: Bool, at: Date)?
+    /// Seconds between refreshes of friends' listening: 20 normally, faster
+    /// while a Same Frequency match is being checked or listening along.
+    @ObservationIgnored var pollInterval: TimeInterval = 20
+    /// Longest gap between my listening reports while playing. Shorter while a
+    /// friend may be on the same frequency, so they get fresh observations.
+    @ObservationIgnored var publishInterval: TimeInterval = 30
+    @ObservationIgnored private var lastPublished: (snapshot: PlaybackSnapshot?, at: Date)?
 
     private enum Keys {
         static let share = "social.shareListening"
@@ -61,6 +66,13 @@ final class SocialModel {
         gifts.filter { $0.recipient.id == me?.id }.sorted { $0.createdAt > $1.createdAt }
     }
     var unopenedGifts: [Gift] { receivedGifts.filter { !$0.isOpened } }
+    var receivedMixtapes: [Mixtape] {
+        mixtapes.filter { $0.recipient.id == me?.id }.sorted { $0.createdAt > $1.createdAt }
+    }
+    var unopenedMixtapes: [Mixtape] { receivedMixtapes.filter { !$0.isOpened } }
+    var sentMixtapes: [Mixtape] { mixtapes.filter { $0.sender.id == me?.id }.sorted { $0.createdAt > $1.createdAt } }
+    /// Gifts and mixtapes waiting in the surprise drawer.
+    var unopenedSurprises: Int { unopenedGifts.count + unopenedMixtapes.count }
     var allStickers: [InventoryItem] { inventory + customStickers }
 
     func friend(_ id: String) -> Profile? { connections.first { $0.friend.id == id }?.friend }
@@ -100,7 +112,7 @@ final class SocialModel {
 
     private func resetLocal() {
         me = nil
-        connections = []; friendListening = [:]; notes = []; gifts = []; inventory = []; blocked = []
+        connections = []; friendListening = [:]; notes = []; gifts = []; mixtapes = []; inventory = []; blocked = []
         for item in customStickers { SharedWidgetStore.live().removeMedia(item.customImageFileName) }
         customStickers = []
         fileStore.remove(key: "custom-stickers")
@@ -123,6 +135,8 @@ final class SocialModel {
             notes = newNotes
             gifts = newGifts
             inventory = newInventory
+            // A server without the mixtapes table (older schema) must not break the rest.
+            if let tapes = try? await backend.mixtapes() { mixtapes = tapes }
             isOffline = false
             lastRefresh = .now
             onChange?()
@@ -141,8 +155,8 @@ final class SocialModel {
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                let seconds: UInt64 = (self?.fastPolling ?? false) ? 5 : 20
-                try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
+                let seconds = min(max(self?.pollInterval ?? 20, 4), 120)
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                 await self?.refreshAll()
             }
         }
@@ -155,7 +169,8 @@ final class SocialModel {
 
     // MARK: Listening
 
-    /// Publishes when the song or play state changes, or once a minute while playing.
+    /// Publishes when the song or play state changes, after a seek, or every
+    /// `publishInterval` while playing (so friends get fresh observations).
     func publish(_ snapshot: PlaybackSnapshot?) async {
         guard me != nil else { return }
         guard shareListening else {
@@ -165,15 +180,25 @@ final class SocialModel {
             }
             return
         }
-        let id = snapshot?.track?.id
-        let playing = snapshot?.isPlaying ?? false
-        if let last = lastPublished, last.trackID == id, last.playing == playing, Date.now.timeIntervalSince(last.at) < 60 { return }
+        let now = Date.now
+        if let last = lastPublished, !Self.shouldPublish(snapshot, after: last.snapshot, publishedAt: last.at, now: now, interval: publishInterval) {
+            return
+        }
         do {
             try await backend.publishListening(snapshot)
-            lastPublished = (id, playing, .now)
+            lastPublished = (snapshot, now)
         } catch {
             isOffline = true
         }
+    }
+
+    nonisolated static func shouldPublish(_ snapshot: PlaybackSnapshot?, after last: PlaybackSnapshot?, publishedAt: Date, now: Date,
+                              interval: TimeInterval) -> Bool {
+        if snapshot?.track?.id != last?.track?.id || (snapshot?.isPlaying ?? false) != (last?.isPlaying ?? false) { return true }
+        guard let snapshot, snapshot.isPlaying, let last else { return now.timeIntervalSince(publishedAt) >= 300 }
+        // A seek or a stall makes the friend's estimate wrong: report it now.
+        if abs(snapshot.progress(at: now) - last.progress(at: now)) > 2_500 { return true }
+        return now.timeIntervalSince(publishedAt) >= interval
     }
 
     // MARK: Invitations and friends
@@ -258,6 +283,22 @@ final class SocialModel {
         return item
     }
 
+    // MARK: Mixtapes
+
+    func sendMixtape(_ draft: MixtapeDraft, to friendID: String, idempotencyKey: String) async throws -> Mixtape {
+        let tape = try await backend.sendMixtape(draft, to: friendID, idempotencyKey: idempotencyKey)
+        if !mixtapes.contains(where: { $0.id == tape.id }) { mixtapes.append(tape) }
+        onChange?()
+        return tape
+    }
+
+    func open(_ mixtape: Mixtape) async throws -> Mixtape {
+        let opened = try await backend.openMixtape(mixtape.id)
+        if let index = mixtapes.firstIndex(where: { $0.id == mixtape.id }) { mixtapes[index] = opened }
+        onChange?()
+        return opened
+    }
+
     // MARK: Custom stickers (local only)
 
     func addCustomSticker(png: Data) throws -> InventoryItem {
@@ -284,7 +325,8 @@ final class SocialModel {
         var seen = Set(defaults.stringArray(forKey: Keys.seen) ?? [])
         let newNotes = unreadNotes.filter { !seen.contains($0.id) }
         let newGifts = unopenedGifts.filter { !seen.contains($0.id) }
-        guard !newNotes.isEmpty || !newGifts.isEmpty else { return }
+        let newTapes = unopenedMixtapes.filter { !seen.contains($0.id) }
+        guard !newNotes.isEmpty || !newGifts.isEmpty || !newTapes.isEmpty else { return }
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
@@ -292,6 +334,9 @@ final class SocialModel {
             if let note = newNotes.first {
                 content.title = "A note from \(note.sender.displayName)"
                 content.body = "It's waiting in your TV drawer."
+            } else if let tape = newTapes.first {
+                content.title = "\(tape.sender.displayName) made you a mixtape"
+                content.body = "“\(tape.title)” is waiting in your gift drawer."
             } else if let gift = newGifts.first {
                 content.title = "\(gift.sender.displayName) sent you a gift"
                 content.body = "Open the drawer to unwrap it."
@@ -299,7 +344,7 @@ final class SocialModel {
             content.sound = .default
             try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
         }
-        for id in newNotes.map(\.id) + newGifts.map(\.id) { seen.insert(id) }
+        for id in newNotes.map(\.id) + newGifts.map(\.id) + newTapes.map(\.id) { seen.insert(id) }
         defaults.set(Array(seen.suffix(500)), forKey: Keys.seen)
     }
 }

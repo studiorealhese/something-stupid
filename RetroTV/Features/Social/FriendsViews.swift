@@ -119,6 +119,7 @@ struct FriendDetailView: View {
         VStack(alignment: .leading, spacing: 16) {
             KitHeader(title: friend?.displayName ?? "Friend", subtitle: friend?.isDemo == true ? "Demo friend" : nil)
             Button("Write a note") { app.router.present(.compose(friendID)) }.buttonStyle(.kitPrimary)
+            Button("Make a mixtape") { app.router.present(.mixtape(friendID)) }.buttonStyle(.kitSecondary)
             Button("Remove friend") { confirmRemove = true }.buttonStyle(.kitSecondary)
             Button("Block", role: .destructive) { confirmBlock = true }
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -310,10 +311,10 @@ struct InvitationView: View {
     }
 }
 
-/// "Listen together": Jam status, listen along, and real Spotify Jam invites.
-/// Spotify has no public Jam API, so the app recognises a Jam by both phones
-/// playing the same song in sync, and "Listen along" follows a friend by
-/// starting their song on your own Spotify.
+/// "Listen together": Same Frequency status, listen along, and real Spotify
+/// Jam invites. Spotify has no public Jam API: Same Frequency is our own
+/// estimate (same track, same moment, confirmed over several readings), and
+/// "Listen along" follows a friend by starting their song on your own Spotify.
 struct ListenTogetherView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
@@ -324,12 +325,12 @@ struct ListenTogetherView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let theirs = app.social.friendListening[channel.id]
-            let together = ScreenStateBuilder.togetherness(mine: app.music.snapshot, theirs: theirs, at: context.date)
+            let reading = SameFrequencyDetector.compare(mine: app.music.snapshot, theirs: theirs, at: context.date)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack { Spacer(); SheetCloseButton() }
                     KitHeader(title: "Listen together", subtitle: "You + \(channel.name)")
-                    statusCard(theirs: theirs, together: together)
+                    statusCard(theirs: theirs, reading: reading)
                     listenAlong(theirs: theirs)
                     jamSection
                     if let track = theirs?.track, let url = track.spotifyURL {
@@ -346,16 +347,23 @@ struct ListenTogetherView: View {
         .kitSheet()
     }
 
-    private func statusCard(theirs: PlaybackSnapshot?, together: ScreenStateBuilder.Togetherness) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            switch together {
-            case .inSync:
-                Label("You're jamming ♡", systemImage: "heart.fill").font(.system(.headline, design: .rounded))
-                Text("You're both on the same song at the same moment, so your TVs show it as a Jam and the lyrics line up.")
-            case .sameSong:
+    private func statusCard(theirs: PlaybackSnapshot?, reading: SameFrequencyReading) -> some View {
+        let settings = app.sameFrequencySettings
+        let session = settings.detectionEnabled ? app.sameFrequency.session(for: channel.id) : nil
+        return VStack(alignment: .leading, spacing: 8) {
+            if let session, session.confidence.isConfirmed {
+                Label(settings.displayLabel, systemImage: "dot.radiowaves.left.and.right").font(.system(.headline, design: .rounded))
+                Text("You and \(channel.name) are on the same song at the same moment (about \(Self.seconds(session.lastDifferenceMs)) apart)\(session.confidence == .strong ? ", across \(session.trackIDs.count) songs" : ""). It's our estimate from what you both share, not an official Spotify Jam.")
+            } else if session != nil {
+                Label("Tuning in…", systemImage: "antenna.radiowaves.left.and.right").font(.system(.headline, design: .rounded))
+                Text("Same song, same spot. Checking for a few more seconds before your TVs show it.")
+            } else if case .drift = reading {
                 Label("Same song, different spot", systemImage: "music.note").font(.system(.headline, design: .rounded))
                 Text("Tap Listen along to catch up to \(channel.name).")
-            case .apart:
+            } else if case .match = reading, !settings.detectionEnabled {
+                Label("Same song, same spot", systemImage: "music.note").font(.system(.headline, design: .rounded))
+                Text("Same Frequency is off in Settings, so your TVs won't show it.")
+            } else {
                 if let track = theirs?.track, theirs?.isPlaying == true {
                     Label("\(channel.name) is playing", systemImage: "music.note").font(.system(.headline, design: .rounded))
                     Text("\(track.title) · \(track.artist)")
@@ -421,8 +429,14 @@ struct ListenTogetherView: View {
             .buttonStyle(.kitPrimary)
             .accessibilityIdentifier("together.sendJam")
         }
-        Text("When you're both in the Jam, your TVs show \"Jam · in sync\" with the lyrics.")
+        Text("When you're both in the Jam, your TVs notice you're on the same frequency and the lyrics line up.")
             .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
+    }
+}
+
+extension ListenTogetherView {
+    static func seconds(_ ms: Int) -> String {
+        ms < 1000 ? "under a second" : String(format: "%.1f s", Double(ms) / 1000)
     }
 }
 
@@ -473,7 +487,7 @@ struct SpotifyConnectView: View {
                             .font(.system(.footnote, design: .rounded)).foregroundStyle(Theme.softInk)
                     }
                 }
-                KitNotice(text: "We ask only for read access to what's playing. Your Spotify password never touches this app, and tokens stay in the iPhone's Keychain.")
+                KitNotice(text: "We ask to see what's playing, to start a song when you listen along, and to make private playlists from mixtapes you receive. Your Spotify password never touches this app, and tokens stay in the iPhone's Keychain.")
                 KitNotice(text: "Test version: Spotify only lets up to 5 people added by the developer use a new app. If connecting fails with \"not allowed\", ask to be added.")
             }
             .padding(20)

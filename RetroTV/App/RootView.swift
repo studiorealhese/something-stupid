@@ -58,6 +58,8 @@ struct RootView: View {
             ComposeNoteView(initialRecipientID: recipient)
         case .spotify:
             NavigationStack { SpotifyConnectView() }
+        case .mixtape(let recipient):
+            MixtapeComposerView(initialRecipientID: recipient)
         }
     }
 }
@@ -84,7 +86,7 @@ struct HomeView: View {
                 }
 
             TVStageView(model: television, appearance: app.customization.appearance, reduceMotion: reduceMotion,
-                        unreadNotes: !app.social.unreadNotes.isEmpty, unopenedGifts: !app.social.unopenedGifts.isEmpty,
+                        unreadNotes: !app.social.unreadNotes.isEmpty, unopenedGifts: app.social.unopenedSurprises > 0,
                         screen: AnyView(LiveScreenView(reduceMotion: reduceMotion).environment(app)))
                 .padding(.horizontal, 4)
                 .padding(.top, -18)
@@ -137,11 +139,29 @@ struct HomeView: View {
             }
             .padding(.top, 2)
         }
+        .overlay(alignment: .top) {
+            if let banner = app.sameFrequencyBanner {
+                SameFrequencyBannerView(text: banner.text)
+                    .padding(.top, 52)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .onTapGesture { app.sameFrequencyBanner = nil }
+                    .task(id: banner.id) {
+                        try? await Task.sleep(nanoseconds: 4_500_000_000)
+                        if app.sameFrequencyBanner?.id == banner.id { app.sameFrequencyBanner = nil }
+                    }
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.8), value: app.sameFrequencyBanner)
     }
 
     private var hint: String {
         if !app.social.unreadNotes.isEmpty { return "a letter is waiting · open your drawer ♡" }
+        if !app.social.unopenedMixtapes.isEmpty { return "a mixtape is waiting · open your drawer ♡" }
         if !app.social.unopenedGifts.isEmpty { return "a gift is waiting · open your drawer ♡" }
+        if let first = app.sameFrequency.confirmedFriendIDs.first, let friend = app.social.friend(first),
+           app.sameFrequencySettings.detectionEnabled {
+            return "you + \(friend.displayName) · \(app.sameFrequencySettings.displayLabel.lowercased())"
+        }
         return app.social.isDemoBackend ? "open your drawer ♡ · demo friends" : "open your drawer ♡"
     }
 
@@ -277,5 +297,24 @@ private struct TopBar: View {
         }
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 12)
+    }
+}
+
+/// "You + Alex: Same frequency ♡", dropped in from the top for a few seconds.
+private struct SameFrequencyBannerView: View {
+    var text: String
+
+    var body: some View {
+        Label(text, systemImage: "dot.radiowaves.left.and.right")
+            .font(.system(.subheadline, design: .rounded).weight(.bold))
+            .lineLimit(2)
+            .foregroundStyle(Theme.paper)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Capsule().fill(Theme.ink))
+            .padding(.horizontal, 20)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isStaticText)
+            .accessibilityIdentifier("home.sameFrequencyBanner")
     }
 }

@@ -28,16 +28,18 @@ struct ScreenStateBuilder {
     /// Lyrics for the track on the selected channel.
     var lyrics: Lyrics?
     var artworkFileName: String?
+    /// Friends confirmed on the same frequency (from `SameFrequencyDetector`).
+    var sameFrequency: [String: SameFrequencyConfidence] = [:]
+    var sameFrequencySettings = SameFrequencySettings()
 
     static let staleAfter: TimeInterval = 10 * 60
-    /// Two players this close in the same song are treated as listening in sync
-    /// (what a Spotify Jam looks like from the outside).
-    static let syncTolerance: Int = 12_000
+    /// Two players this close in the same song are treated as in sync.
+    static let syncTolerance: Int = SameFrequencyRules.standard.toleranceMs
 
     enum Togetherness: Equatable { case apart, sameSong, inSync }
 
-    /// Compares my playback with a friend's. Spotify has no Jam API, so a Jam
-    /// is recognised by both phones reporting the same song at the same moment.
+    /// Instant comparison of my playback with a friend's. Only a hint: the
+    /// Same Frequency state needs repeated observations (`SameFrequencyDetector`).
     static func togetherness(mine: PlaybackSnapshot?, theirs: PlaybackSnapshot?, at date: Date) -> Togetherness {
         guard let mine, let theirs, mine.isPlaying, theirs.isPlaying,
               let a = mine.track?.id, a == theirs.track?.id else { return .apart }
@@ -54,12 +56,14 @@ struct ScreenStateBuilder {
         }
     }
 
-    /// Friends currently in sync with me.
-    func jamPartners(at date: Date) -> [Profile] {
-        connections.map(\.friend).filter { friend in
-            guard let theirs = friendListening[friend.id], !theirs.isStale(at: date, maxAge: Self.staleAfter) else { return false }
-            return Self.togetherness(mine: mySnapshot, theirs: theirs, at: date) == .inSync
-        }
+    /// Friends confirmed on the same frequency as me, in channel order.
+    func sameFrequencyPartners() -> [Profile] {
+        connections.map(\.friend).filter { sameFrequency[$0.id] != nil }
+    }
+
+    private var badge: SharedListeningBadge? {
+        sameFrequencySettings.showIndicator
+            ? SharedListeningBadge(text: sameFrequencySettings.displayLabel, style: sameFrequencySettings.style) : nil
     }
 
     var channels: [Channel] {
@@ -69,12 +73,10 @@ struct ScreenStateBuilder {
             let snapshot = friendListening[connection.friend.id]
             let live = snapshot.map { $0.isPlaying && !$0.isStale(at: .now, maxAge: Self.staleAfter) } ?? false
             var status = live ? "Listening now" : "Offline"
-            if live {
-                switch Self.togetherness(mine: mySnapshot, theirs: snapshot, at: .now) {
-                case .inSync: status = "Jamming with you ♡"
-                case .sameSong: status = "Same song as you"
-                case .apart: break
-                }
+            if sameFrequency[connection.friend.id] != nil {
+                status = sameFrequencySettings.displayLabel
+            } else if live, Self.togetherness(mine: mySnapshot, theirs: snapshot, at: .now) != .apart {
+                status = "Same song as you"
             }
             list.append(Channel(id: connection.friend.id, number: i + 2, name: connection.friend.displayName, isMe: false,
                                 isDemo: connection.friend.isDemo, status: status))
@@ -108,10 +110,11 @@ struct ScreenStateBuilder {
             if !snapshot.isPlaying {
                 state.channelLabel = "My channel • paused"
             } else {
-                let partners = jamPartners(at: date).map(\.displayName)
+                let partners = sameFrequencyPartners().map(\.displayName)
                 if !partners.isEmpty {
                     state.kind = .together
-                    state.channelLabel = "Jam · you + \(Self.names(partners))"
+                    state.channelLabel = "My channel · with \(Self.names(partners))"
+                    state.sharedListening = badge
                 }
             }
             applyLyrics(to: &state, snapshot: snapshot, at: date)
@@ -129,10 +132,14 @@ struct ScreenStateBuilder {
         }
         let simulated = snapshot.source == .simulated || (friend?.isDemo ?? false)
         var state: ScreenState
-        let together = Self.togetherness(mine: mySnapshot, theirs: snapshot, at: date)
-        if together != .apart {
-            state = ScreenState(kind: .together, channelLabel: together == .inSync ? "Jam · in sync" : "Same song",
-                                title: track.title, subtitle: "You + \(name)", track: track, displayMode: displayMode,
+        if sameFrequency[id] != nil {
+            state = ScreenState(kind: .together, channelLabel: "You + \(name)",
+                                title: track.title, subtitle: track.artist, track: track, displayMode: displayMode,
+                                isSimulated: simulated, artworkFileName: artworkFileName)
+            state.sharedListening = badge
+        } else if Self.togetherness(mine: mySnapshot, theirs: snapshot, at: date) != .apart {
+            state = ScreenState(kind: .song, channelLabel: "\(name) • same song",
+                                title: track.title, subtitle: track.artist, track: track, displayMode: displayMode,
                                 isSimulated: simulated, artworkFileName: artworkFileName)
         } else {
             state = ScreenState(kind: .song, channelLabel: "\(name) • \(snapshot.isPlaying ? "on air" : "paused")",

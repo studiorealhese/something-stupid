@@ -122,10 +122,13 @@ final class ScreenStateBuilderTests: XCTestCase {
     private let jules = Profile(id: "j", displayName: "Jules")
 
     private func builder(channel: String = CustomizationModel.myChannel, mine: PlaybackSnapshot? = nil,
-                         friends: [String: PlaybackSnapshot] = [:], power: Bool = true, needsConnection: Bool = false) -> ScreenStateBuilder {
+                         friends: [String: PlaybackSnapshot] = [:], power: Bool = true, needsConnection: Bool = false,
+                         sameFrequency: [String: SameFrequencyConfidence] = [:],
+                         settings: SameFrequencySettings = SameFrequencySettings()) -> ScreenStateBuilder {
         ScreenStateBuilder(isPowerOn: power, channelID: channel, displayMode: .song, myName: "Me", mySnapshot: mine,
                            needsConnection: needsConnection, connections: [Connection(friend: jules, since: .now)],
-                           friendListening: friends, lyrics: nil, artworkFileName: nil)
+                           friendListening: friends, lyrics: nil, artworkFileName: nil,
+                           sameFrequency: sameFrequency, sameFrequencySettings: settings)
     }
 
     func testOffConnectAndIdle() {
@@ -149,15 +152,22 @@ final class ScreenStateBuilderTests: XCTestCase {
         XCTAssertTrue(friend.channelLabel.contains("Jules"))
         XCTAssertFalse(friend.isSimulated)
 
-        let together = builder(channel: "j", mine: theirs, friends: ["j": theirs]).state(at: now)
+        // The same song at the same moment is only a hint until the detector confirms it.
+        let hint = builder(channel: "j", mine: theirs, friends: ["j": theirs]).state(at: now)
+        XCTAssertEqual(hint.kind, .song)
+        XCTAssertNil(hint.sharedListening)
+        let together = builder(channel: "j", mine: theirs, friends: ["j": theirs], sameFrequency: ["j": .confirmed]).state(at: now)
         XCTAssertEqual(together.kind, .together)
+        XCTAssertEqual(together.sharedListening?.text, "Same frequency ♡")
     }
 
-    func testJamIsRecognisedWhenInSync() {
+    func testSameFrequencyShowsOnlyWhenConfirmed() {
         let now = Date.now
         let mine = PlaybackSnapshot(track: track, isPlaying: true, progressMs: 30_000, capturedAt: now, source: .spotify)
         let close = PlaybackSnapshot(track: track, isPlaying: true, progressMs: 33_000, capturedAt: now, source: .spotify)
         let far = PlaybackSnapshot(track: track, isPlaying: true, progressMs: 80_000, capturedAt: now, source: .spotify)
+        let slightlyOff = PlaybackSnapshot(track: track, isPlaying: true, progressMs: 36_000, capturedAt: now, source: .spotify)
+        XCTAssertEqual(ScreenStateBuilder.togetherness(mine: mine, theirs: slightlyOff, at: now), .sameSong, "6 s apart is outside the 5 s window")
         XCTAssertEqual(ScreenStateBuilder.togetherness(mine: mine, theirs: close, at: now), .inSync)
         XCTAssertEqual(ScreenStateBuilder.togetherness(mine: mine, theirs: far, at: now), .sameSong)
         XCTAssertEqual(ScreenStateBuilder.togetherness(mine: nil, theirs: close, at: now), .apart)
@@ -165,14 +175,30 @@ final class ScreenStateBuilderTests: XCTestCase {
         paused.isPlaying = false
         XCTAssertEqual(ScreenStateBuilder.togetherness(mine: mine, theirs: paused, at: now), .apart)
 
-        let friendChannel = builder(channel: "j", mine: mine, friends: ["j": close]).state(at: now)
+        let confirmed: [String: SameFrequencyConfidence] = ["j": .confirmed]
+        let friendChannel = builder(channel: "j", mine: mine, friends: ["j": close], sameFrequency: confirmed).state(at: now)
         XCTAssertEqual(friendChannel.kind, .together)
-        XCTAssertEqual(friendChannel.channelLabel, "Jam · in sync")
-        let myChannel = builder(mine: mine, friends: ["j": close]).state(at: now)
+        XCTAssertEqual(friendChannel.channelLabel, "You + Jules")
+        let myChannel = builder(mine: mine, friends: ["j": close], sameFrequency: confirmed).state(at: now)
         XCTAssertEqual(myChannel.kind, .together)
-        XCTAssertEqual(myChannel.channelLabel, "Jam · you + Jules")
-        XCTAssertEqual(builder(mine: mine, friends: ["j": close]).channels[1].status, "Jamming with you ♡")
-        XCTAssertEqual(builder(channel: "j", mine: mine, friends: ["j": far]).state(at: now).channelLabel, "Same song")
+        XCTAssertEqual(myChannel.channelLabel, "My channel · with Jules")
+        XCTAssertEqual(myChannel.sharedListening, SharedListeningBadge(text: "Same frequency ♡", style: .pill))
+        XCTAssertEqual(builder(mine: mine, friends: ["j": close], sameFrequency: confirmed).channels[1].status, "Same frequency ♡")
+        XCTAssertEqual(builder(mine: mine, friends: ["j": close]).channels[1].status, "Same song as you")
+        XCTAssertEqual(builder(channel: "j", mine: mine, friends: ["j": far]).state(at: now).channelLabel, "Jules • same song")
+        // Nothing on screen ever claims an official Spotify Jam.
+        for state in [friendChannel, myChannel] {
+            XCTAssertFalse(state.channelLabel.contains("Jam"))
+            XCTAssertFalse(state.sharedListening?.text.contains("Jam") ?? false)
+        }
+        // The indicator follows the user's words and style, or hides.
+        var custom = SameFrequencySettings()
+        custom.label = "  us two ♡  "
+        custom.style = .outline
+        XCTAssertEqual(builder(mine: mine, friends: ["j": close], sameFrequency: confirmed, settings: custom).state(at: now).sharedListening,
+                       SharedListeningBadge(text: "us two ♡", style: .outline))
+        custom.showIndicator = false
+        XCTAssertNil(builder(mine: mine, friends: ["j": close], sameFrequency: confirmed, settings: custom).state(at: now).sharedListening)
         XCTAssertEqual(ScreenStateBuilder.names(["Jules", "Alex"]), "Jules & Alex")
         XCTAssertEqual(ScreenStateBuilder.names(["A", "B", "C", "D"]), "A, B & 2 more")
     }

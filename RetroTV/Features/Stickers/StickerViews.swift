@@ -338,6 +338,7 @@ enum StickerCutout {
 struct GiftsDrawerView: View {
     @Environment(AppModel.self) private var app
     @State private var sending = false
+    @State private var makingMixtape = false
 
     var body: some View {
         NavigationStack {
@@ -346,18 +347,35 @@ struct GiftsDrawerView: View {
                     KitHeader(title: "Gifts", subtitle: "Little things from your people.")
                         .listRowBackground(Color.clear)
                 }
-                if app.social.receivedGifts.isEmpty {
-                    Text("No gifts yet.").foregroundStyle(Theme.softInk)
+                if !app.social.receivedMixtapes.isEmpty {
+                    Section("Mixtapes") {
+                        ForEach(app.social.receivedMixtapes) { tape in
+                            NavigationLink(value: tape) { MixtapeRow(mixtape: tape, incoming: true) }
+                                .accessibilityIdentifier("gifts.mixtape.\(tape.sender.displayName)")
+                        }
+                    }
                 }
-                ForEach(app.social.receivedGifts) { gift in
-                    NavigationLink(value: gift) {
-                        HStack(spacing: 12) {
-                            Image(gift.isOpened ? (StickerDefinition.find(gift.stickerID)?.assetName ?? "gift_box") : "gift_box")
-                                .resizable()
-                                .interpolation(.high)
-                                .frame(width: 42, height: 42)
-                            .accessibilityHidden(true)
-                            KitRow(title: "From \(gift.sender.displayName)", subtitle: gift.isOpened ? "Unwrapped" : "Waiting to be unwrapped", showsChevron: false)
+                Section("Sticker gifts") {
+                    if app.social.receivedGifts.isEmpty {
+                        Text("No gifts yet.").foregroundStyle(Theme.softInk)
+                    }
+                    ForEach(app.social.receivedGifts) { gift in
+                        NavigationLink(value: gift) {
+                            HStack(spacing: 12) {
+                                Image(gift.isOpened ? (StickerDefinition.find(gift.stickerID)?.assetName ?? "gift_box") : "gift_box")
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .frame(width: 42, height: 42)
+                                .accessibilityHidden(true)
+                                KitRow(title: "From \(gift.sender.displayName)", subtitle: gift.isOpened ? "Unwrapped" : "Waiting to be unwrapped", showsChevron: false)
+                            }
+                        }
+                    }
+                }
+                if !app.social.sentMixtapes.isEmpty {
+                    Section("Mixtapes you sent") {
+                        ForEach(app.social.sentMixtapes) { tape in
+                            NavigationLink(value: tape) { MixtapeRow(mixtape: tape, incoming: false) }
                         }
                     }
                 }
@@ -365,16 +383,23 @@ struct GiftsDrawerView: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .navigationDestination(for: Gift.self) { gift in ReceivedGiftView(gift: gift) }
+            .navigationDestination(for: Mixtape.self) { tape in MixtapeDetailView(mixtape: tape) }
             .safeAreaInset(edge: .bottom) {
-                Button("Send a gift") { sending = true }
-                    .buttonStyle(.kitPrimary)
-                    .disabled(app.social.connections.isEmpty)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
-                    .accessibilityIdentifier("gifts.send")
+                HStack(spacing: 10) {
+                    Button("Send a gift") { sending = true }
+                        .buttonStyle(.kitSecondary)
+                        .accessibilityIdentifier("gifts.send")
+                    Button("Make a mixtape") { makingMixtape = true }
+                        .buttonStyle(.kitPrimary)
+                        .accessibilityIdentifier("gifts.makeMixtape")
+                }
+                .disabled(app.social.connections.isEmpty)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetCloseButton() } }
             .sheet(isPresented: $sending) { SendGiftView() }
+            .sheet(isPresented: $makingMixtape) { MixtapeComposerView(initialRecipientID: nil) }
             .refreshable { await app.social.refreshAll() }
         }
         .kitSheet()

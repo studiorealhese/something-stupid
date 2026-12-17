@@ -250,7 +250,7 @@ struct ScreenState: Codable, Hashable {
         case idle
         /// A song on my channel or a friend's channel.
         case song
-        /// Me and the friend are on the same song.
+        /// Same Frequency: confirmed listening together (never an official Spotify Jam).
         case together
     }
 
@@ -267,10 +267,35 @@ struct ScreenState: Codable, Hashable {
     var isSimulated: Bool = false
     /// Cached album art in the App Group media folder (for the widget).
     var artworkFileName: String?
+    /// Small "Same frequency ♡" indicator on the screen, when the user shows it.
+    var sharedListening: SharedListeningBadge?
 
     static let off = ScreenState(kind: .off)
     static let noSignal = ScreenState(kind: .idle, title: "No signal", subtitle: "Nothing playing")
     static let connect = ScreenState(kind: .connect, title: "Connect Spotify", subtitle: "to tune in")
+}
+
+/// The shared-listening indicator drawn in the corner of the TV screen.
+struct SharedListeningBadge: Codable, Hashable {
+    enum Style: String, Codable, CaseIterable, Identifiable {
+        /// Filled pill (ink on light screens, paper on dark ones).
+        case pill
+        /// Outlined pill.
+        case outline
+        /// Just the words.
+        case text
+        var id: String { rawValue }
+        var displayName: String {
+            switch self {
+            case .pill: return "Filled"
+            case .outline: return "Outline"
+            case .text: return "Text only"
+            }
+        }
+    }
+
+    var text: String
+    var style: Style = .pill
 }
 
 // MARK: - Widget
@@ -326,5 +351,8 @@ struct WidgetState: Codable, Hashable {
     var unopenedGifts: Int = 0
     /// Bumped whenever the TV body / decoration snapshots are re-rendered.
     var snapshotRevision: Int = 0
+    /// Diagnostics: a time stamp the widget draws so refresh latency can be
+    /// measured by eye on a real iPhone (Settings → Diagnostics).
+    var diagnosticPing: Date?
     var updatedAt: Date = .now
 }

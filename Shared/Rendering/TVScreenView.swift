@@ -78,6 +78,9 @@ struct TVScreenView<Background: View>: View {
                 if state.isSimulated {
                     DemoBadge(light: lightText)
                 }
+                if let badge = state.sharedListening, state.kind == .song || state.kind == .together {
+                    SharedListeningBadgeView(badge: badge, light: lightText)
+                }
             }
         }
         .frame(width: Self.designSize.width, height: Self.designSize.height)
@@ -203,6 +206,7 @@ struct TVScreenView<Background: View>: View {
         case .song, .together:
             var parts = [state.channelLabel, state.title, state.subtitle]
             if state.displayMode == .lyrics, let line = state.lyricLine { parts.append(line) }
+            if let badge = state.sharedListening { parts.insert(badge.text, at: 0) }
             if state.isSimulated { parts.append("Demo data") }
             return parts.filter { !$0.isEmpty }.joined(separator: ", ")
         }
@@ -249,6 +253,37 @@ private struct DemoBadge: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .padding(.top, 22)
             .padding(.trailing, 30)
+    }
+}
+
+/// "Same frequency ♡" in the top-left corner of the screen (opposite DEMO).
+struct SharedListeningBadgeView: View {
+    var badge: SharedListeningBadge
+    /// True when the screen behind is dark.
+    var light: Bool
+
+    var body: some View {
+        let ink = light ? Color.white : Color(white: TVCanvasSpec.inkGray)
+        let paper = light ? Color(white: TVCanvasSpec.inkGray) : Color.white
+        Text(badge.text)
+            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, badge.style == .text ? 0 : 9)
+            .padding(.vertical, 3)
+            .foregroundStyle(badge.style == .pill ? paper : ink)
+            .background {
+                switch badge.style {
+                case .pill: Capsule().fill(ink)
+                case .outline: Capsule().stroke(ink, lineWidth: 2)
+                case .text: EmptyView()
+                }
+            }
+            .frame(maxWidth: 230, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.top, 20)
+            .padding(.leading, 30)
+            .accessibilityHidden(true)
     }
 }
 

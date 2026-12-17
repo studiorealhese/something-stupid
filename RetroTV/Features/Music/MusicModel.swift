@@ -31,6 +31,14 @@ final class MusicModel {
 
     /// Called whenever the track or play state changes.
     @ObservationIgnored var onChange: (() -> Void)?
+    /// Called after every poll, changed or not (Same Frequency observations).
+    @ObservationIgnored var onPoll: (() -> Void)?
+
+    /// Diagnostics: last successful Spotify reading and rate-limit history.
+    private(set) var lastPollAt: Date?
+    private(set) var rateLimitCount = 0
+    private(set) var lastRateLimit: (at: Date, retryAfter: TimeInterval, quota: Bool)?
+    @ObservationIgnored private var consecutiveRateLimits = 0
 
     @ObservationIgnored private let keychain: KeychainStore
     @ObservationIgnored private let defaults: UserDefaults
@@ -75,6 +83,59 @@ final class MusicModel {
     var canControlPlayback: Bool {
         guard isSpotifyConnected, let tokens else { return false }
         return tokens.scope.split(separator: " ").contains { $0 == SpotifyConfig.playbackControlScope }
+    }
+
+    /// True when the saved session may create playlists (mixtapes).
+    var canCreatePlaylists: Bool {
+        guard isSpotifyConnected, let tokens else { return false }
+        return tokens.scope.split(separator: " ").contains { $0 == SpotifyConfig.playlistScope }
+    }
+
+    /// Scopes Spotify actually granted (diagnostics).
+    var grantedScopes: [String] { tokens?.scope.split(separator: " ").map(String.init).sorted() ?? [] }
+
+    /// Spotify track search for mixtapes.
+    func searchTracks(_ query: String) async throws -> [TrackInfo] {
+        guard isSpotifyConnected else { throw SpotifyError.notAuthorized }
+        let token = try await validAccessToken()
+        do {
+            return try await SpotifyAPI().searchTracks(query, accessToken: token)
+        } catch {
+            noteRateLimit(error)
+            throw error
+        }
+    }
+
+    /// Makes a private playlist in the signed-in account and returns its link.
+    func createPlaylist(name: String, description: String, trackURIs: [String]) async throws -> URL {
+        guard isSpotifyConnected else { throw SpotifyError.notAuthorized }
+        guard canCreatePlaylists else { throw SpotifyError.missingPlaylistScope }
+        let token = try await validAccessToken()
+        do {
+            return try await SpotifyAPI().createPlaylist(name: name, description: description, trackURIs: trackURIs, accessToken: token).url
+        } catch {
+            noteRateLimit(error)
+            throw error
+        }
+    }
+
+    private func noteRateLimit(_ error: Error) {
+        switch error {
+        case SpotifyError.rateLimited(let retry):
+            rateLimitCount += 1
+            lastRateLimit = (.now, retry, false)
+        case SpotifyError.quotaExceeded(let retry):
+            rateLimitCount += 1
+            lastRateLimit = (.now, retry, true)
+        default: break
+        }
+    }
+
+    /// Seconds until the next poll: 5 s while playing, 10 s otherwise. Demo
+    /// tracks need no network and refresh every second.
+    var pollInterval: TimeInterval {
+        guard isSpotifyConnected else { return 1 }
+        return snapshot?.isPlaying == true ? 5 : 10
     }
 
     /// Plays `track` from `positionMs` on the user's active Spotify device.
@@ -133,8 +194,8 @@ final class MusicModel {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refreshNow()
-                let interval: UInt64 = (self?.isSpotifyConnected ?? false) ? 5 : 1
-                try? await Task.sleep(nanoseconds: interval * 1_000_000_000)
+                let interval = self?.pollInterval ?? 5
+                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
             }
         }
     }
@@ -153,9 +214,20 @@ final class MusicModel {
                 let reading = try await SpotifyAPI().currentlyPlaying(accessToken: token)
                 snapshot = reading.flatMap { $0.track == nil ? nil : $0 }
                 lastError = nil
+                lastPollAt = .now
+                consecutiveRateLimits = 0
             } catch SpotifyError.rateLimited(let retry) {
-                pausedUntil = .now.addingTimeInterval(retry)
+                // Wait Retry-After; if Spotify keeps asking, back off harder (max 10 min).
+                consecutiveRateLimits += 1
+                let wait = Self.backoff(retryAfter: retry, consecutive: consecutiveRateLimits)
+                pausedUntil = .now.addingTimeInterval(wait)
+                noteRateLimit(SpotifyError.rateLimited(retryAfter: retry))
                 lastError = SpotifyError.rateLimited(retryAfter: retry).errorDescription
+            } catch SpotifyError.quotaExceeded(let retry) {
+                // Quota: don't retry automatically. Pause for at least an hour.
+                pausedUntil = .now.addingTimeInterval(max(retry, 3600))
+                noteRateLimit(SpotifyError.quotaExceeded(retryAfter: retry))
+                lastError = SpotifyError.quotaExceeded(retryAfter: retry).errorDescription
             } catch SpotifyError.notAuthorized {
                 disconnectExpired()
             } catch {
@@ -172,6 +244,13 @@ final class MusicModel {
         } else if snapshot?.isPlaying != previous?.isPlaying || abs((snapshot?.progressMs ?? 0) - (previous?.progress(at: .now) ?? 0)) > 3000 {
             onChange?()
         }
+        onPoll?()
+    }
+
+    /// Retry-After, doubled for each further 429 in a row, capped at 10 minutes.
+    nonisolated static func backoff(retryAfter: TimeInterval, consecutive: Int) -> TimeInterval {
+        let factor = pow(2, Double(max(consecutive - 1, 0)))
+        return min(max(retryAfter, 5) * factor, 600)
     }
 
     private func validAccessToken() async throws -> String {
