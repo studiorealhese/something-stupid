@@ -47,13 +47,16 @@ targets:
     info:
       path: RetroTV/Resources/Info.plist
       properties:
-        CFBundleDisplayName: something stupid
+        CFBundleDisplayName: Something Stupid
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RetroTVAppGroupID: $(APP_GROUP_ID)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIImageName: LaunchLogo
+          UIColorName: LaunchBackground
+          UIImageRespectsSafeAreaInsets: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
@@ -98,7 +101,7 @@ targets:
     info:
       path: RetroTVWidget/Info.plist
       properties:
-        CFBundleDisplayName: something stupid TV
+        CFBundleDisplayName: Something Stupid
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         RetroTVAppGroupID: $(APP_GROUP_ID)

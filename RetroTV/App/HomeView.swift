@@ -148,7 +148,7 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .center) {
             Wordmark()
                 .accessibilityIdentifier("home.title")
             Spacer()
@@ -179,15 +179,14 @@ struct Wordmark: View {
     var size: CGFloat = 38
 
     var body: some View {
-        VStack(alignment: .leading, spacing: -size * 0.34) {
-            Text("something")
-            Text("stupid")
-        }
-        .font(.system(size: size, weight: .black))
-        .tracking(-size * 0.045)
-        .foregroundStyle(Theme.ink)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("something stupid")
+        // The approved brand wordmark (traced vector art, not a font).
+        Image("brand_wordmark")
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(height: size * 0.95)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Something Stupid")
         .accessibilityAddTraits(.isHeader)
     }
 }

@@ -100,6 +100,7 @@ final class CDTests: XCTestCase {
         XCTAssertEqual(shelf.arranged(tapes + [tape("d", 4)]).map(\.id), ["d", "b", "c"], "new CDs go on the front")
     }
 
+    @MainActor
     func testSentMemoryPhotosStayOnDevice() async throws {
         let backend = LocalDemoBackend(store: nil)
         _ = try await backend.signUp(displayName: "Sam")

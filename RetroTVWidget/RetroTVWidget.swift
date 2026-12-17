@@ -37,7 +37,7 @@ struct RetroTVWidget: Widget {
         AppIntentConfiguration(kind: DeepLink.widgetKind, intent: TVWidgetIntent.self, provider: RetroTVProvider()) { entry in
             RetroTVWidgetView(entry: entry)
         }
-        .configurationDisplayName("Something Stupid TV")
+        .configurationDisplayName("Something Stupid")
         .description("Your little TV: floating on the wallpaper or in a classic frame.")
         .supportedFamilies([.systemSmall, .systemLarge])
         .contentMarginsDisabled()
