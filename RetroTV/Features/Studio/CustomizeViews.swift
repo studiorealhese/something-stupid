@@ -607,7 +607,7 @@ struct LyricsStyleView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 KitHeader(title: "Lyrics", subtitle: "Pick a style for the words on your screen.")
-                TVPreview().frame(height: 260)
+                MyDeviceView().frame(height: 260)
                 ForEach(LyricsPreset.allCases) { preset in
                     Button {
                         var style = LyricsStyle.defaults(for: preset)

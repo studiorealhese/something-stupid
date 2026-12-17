@@ -93,6 +93,9 @@ struct DeviceScreenView: View {
     var size: CGSize
     var artwork: CGImage?
     var photo: CGImage?
+    /// The original lyric styles (11 presets, size, position, alignment,
+    /// colours, transition). nil: simple built-in lyric line.
+    var lyricsStyle: LyricsStyle?
 
     private var ink: Color { look.palette.ink }
     private var base: CGFloat { min(size.width, size.height * 1.6) }
@@ -326,20 +329,32 @@ extension DeviceScreenView {
     @ViewBuilder
     var lyricsLayout: some View {
         let size = base * look.lyricSize.scale
-        if let line = content.lyricLine {
+        if let line = content.lyricLine, let lyricsStyle {
+            // The original renderer, laid out on its 370 × 287 screen and scaled
+            // to this device's screen.
+            let canvas = CGSize(width: 370, height: 287)
+            let scale = min(self.size.width / canvas.width, self.size.height / canvas.height)
+            LyricsLinesView(line: line, next: content.nextLyricLine, style: lyricsStyle,
+                            lightBackground: !look.palette.isDark, lineProgress: content.lineProgress,
+                            animates: true, language: content.lyricLanguage)
+                .frame(width: canvas.width, height: canvas.height)
+                .scaleEffect(scale)
+                .frame(width: self.size.width, height: self.size.height)
+        } else if let line = content.lyricLine {
             VStack(alignment: .leading, spacing: base * 0.04) {
                 LyricLineView(line: line, progress: content.lineProgress, motion: look.lyricMotion,
-                              font: look.font.font(size: size), ink: ink)
+                              font: look.font.font(size: size), ink: ink, songLanguage: content.lyricLanguage)
                 if let next = content.nextLyricLine, !next.isEmpty {
-                    Text(next)
-                        .font(look.font.font(size: size * 0.62, weight: .semibold))
-                        .lineLimit(2).minimumScaleFactor(0.5)
+                    LyricLineView(line: next, progress: 1, motion: .none,
+                                  font: look.font.font(size: size * 0.62, weight: .semibold), ink: ink,
+                                  songLanguage: content.lyricLanguage, maxLines: 2)
                         .opacity(0.45)
                 }
                 Spacer(minLength: 0)
                 Text("\(content.title) · \(content.subtitle)")
                     .font(look.font.font(size: base * 0.05, weight: .semibold))
                     .lineLimit(1).opacity(0.6)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         } else {
@@ -358,52 +373,72 @@ extension DeviceScreenView {
     }
 }
 
-/// One lyric line with its arrival style. Fade/slide animate when the line
-/// changes (in the app; the widget swaps lines on its timeline). Karaoke
-/// fills the line as it plays; typewriter reveals it letter by letter.
+/// One lyric line in any script, with its arrival style.
+///
+/// - Direction comes from the line itself (first strong character), so an
+///   Arabic or Hebrew line is right-aligned and a mixed line keeps the
+///   direction of its first word. Bidi reordering inside the line is done by
+///   the text system.
+/// - The line is typeset in its own language (Japanese vs Chinese glyphs).
+/// - Karaoke and typewriter colour parts of ONE shaped string instead of
+///   cutting or masking it: Arabic letters stay joined, wrapping never jumps,
+///   CJK/Thai break where they should, and right-to-left lines fill from the
+///   right. Splits fall on whole characters (emoji, Hangul, conjuncts).
+/// - Fonts without a script's glyphs fall back to the system font for it.
 struct LyricLineView: View {
     let line: String
     let progress: Double
     let motion: LyricMotion
     let font: Font
     let ink: Color
+    var songLanguage: String?
+    var maxLines = 3
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let direction = LyricText.direction(of: line)
         ZStack(alignment: .topLeading) {
-            content
+            styled
                 .id(line)
                 .transition(transition)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.layoutDirection, direction == .rightToLeft ? .rightToLeft : .leftToRight)
         .animation(reduceMotion || motion == .none ? nil : .easeInOut(duration: 0.35), value: line)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(line))
     }
 
-    @ViewBuilder
-    private var content: some View {
-            switch motion {
-            case .karaoke:
-                text(line).opacity(0.35)
-                    .overlay(alignment: .leading) {
-                        GeometryReader { geo in
-                            text(line).mask(alignment: .leading) {
-                                Rectangle().frame(width: geo.size.width * min(max(progress, 0), 1))
-                            }
-                        }
-                    }
-            case .typewriter:
-                let count = reduceMotion ? line.count : max(1, Int((Double(line.count) * min(progress * 1.6, 1)).rounded(.up)))
-                ZStack(alignment: .topLeading) {
-                    text(line).hidden()
-                    text(String(line.prefix(count)))
-                }
-            case .fade, .slide, .none:
-                text(line)
-            }
-    }
-
-    private func text(_ s: String) -> some View {
-        Text(s).font(font).foregroundStyle(ink).lineLimit(3).minimumScaleFactor(0.45)
+    private var styled: some View {
+        var text = Text(Self.attributed(line, progress: progress, motion: reduceMotion && motion == .typewriter ? .none : motion,
+                                        ink: ink))
+            .font(font)
+        if let language = LyricText.language(of: line, song: songLanguage) {
+            text = text.typesettingLanguage(Locale.Language(identifier: language))
+        }
+        return text
+            .lineLimit(maxLines)
+            .minimumScaleFactor(0.45)
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The whole line as one string; only colours differ between the sung part
+    /// and the rest.
+    static func attributed(_ line: String, progress: Double, motion: LyricMotion, ink: Color) -> AttributedString {
+        switch motion {
+        case .karaoke, .typewriter:
+            let (sung, rest) = LyricText.split(line, progress: motion == .typewriter ? min(progress * 1.6, 1) : progress)
+            var done = AttributedString(String(sung))
+            done.foregroundColor = ink
+            var tail = AttributedString(String(rest))
+            tail.foregroundColor = motion == .karaoke ? ink.opacity(0.35) : .clear
+            return done + tail
+        case .fade, .slide, .none:
+            var all = AttributedString(line)
+            all.foregroundColor = ink
+            return all
+        }
     }
 
     private var transition: AnyTransition {

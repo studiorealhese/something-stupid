@@ -108,7 +108,7 @@ final class RetroTVUITests: XCTestCase {
         app.buttons["studio.sticker.remove"].tap()
     }
 
-    func testLyricsStyleHasMotionAndSizeChoices() {
+    func testLyricsStyleOpensTheOriginalStyles() {
         let app = launch()
         XCTAssertTrue(app.buttons["tab.studio"].waitForExistence(timeout: 8))
         app.buttons["tab.studio"].tap()
@@ -116,11 +116,19 @@ final class RetroTVUITests: XCTestCase {
         let lyrics = app.buttons["Lyrics"].firstMatch
         XCTAssertTrue(lyrics.waitForExistence(timeout: 5), "Lyrics is a screen style")
         lyrics.tap()
-        XCTAssertTrue(app.buttons["Karaoke"].firstMatch.waitForExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["Typewriter"].firstMatch.exists)
-        XCTAssertTrue(app.buttons["Large"].firstMatch.exists)
-        app.buttons["Karaoke"].firstMatch.tap()
-        shot(app, "lyrics-style")
+        XCTAssertTrue(app.descendants(matching: .any)["studio.lyricsScripts"].firstMatch.waitForExistence(timeout: 3),
+                      "every script is previewed")
+        shot(app, "lyrics-languages")
+        app.swipeUp()
+        shot(app, "lyrics-languages-scrolled")
+        app.swipeDown()
+        let styles = app.buttons["studio.lyricStyles"]
+        XCTAssertTrue(styles.waitForExistence(timeout: 3))
+        styles.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Colour pop")).firstMatch.waitForExistence(timeout: 5), "original styles are back")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Rolling")).firstMatch.exists)
+        shot(app, "lyrics-styles")
+        app.buttons["lyricStyles.done"].tap()
     }
 
     func testSeamlessWidgetSetupOpensFromStudio() {

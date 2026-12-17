@@ -99,8 +99,10 @@ struct MyDeviceView: View {
             let photo = DevicePhotoCache.shared.image(look.photoFileName)
             SkinDeviceView(skin: id.skin, stickers: showsStickers ? look.stickers : []) { index, size in
                 DeviceScreenView(content: content, look: look, index: index, size: size,
-                                 artwork: app.artworkImage, photo: photo)
+                                 artwork: app.artworkImage, photo: photo,
+                                 lyricsStyle: app.customization.lyricsStyle)
             }
+            .environment(\.rollingLyrics, look.style == .lyrics ? app.screenBuilder.rollingLyrics(at: context.date) : nil)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)

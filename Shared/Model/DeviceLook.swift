@@ -270,6 +270,9 @@ struct ScreenContent: Codable, Hashable {
     var lineProgress: Double = 0
     /// Why there are no lyrics, shown in the Lyrics style instead.
     var lyricsNote: String?
+    /// BCP 47 language of the song's lyrics as the provider gave them (never
+    /// translated): used for glyph choice and per-line script detection.
+    var lyricLanguage: String?
 
     static let connect = ScreenContent(kind: .connect, title: "Connect Spotify", subtitle: "to show your music")
     static let idle = ScreenContent(kind: .idle, title: "Nothing playing", subtitle: "")

@@ -11,6 +11,8 @@ struct LyricsLinesView: View {
     /// 0…1 through the current line: drives word highlight and typewriter reveal.
     var lineProgress: Double
     var animates: Bool
+    /// Song language (BCP 47) for typesetting; each line refines it by script.
+    var language: String? = nil
     @Environment(\.rollingLyrics) private var rolling
 
     var body: some View {
@@ -25,6 +27,11 @@ struct LyricsLinesView: View {
             }
         }
         .animation(animates ? .easeInOut(duration: 0.35) : nil, value: line)
+        // Right-to-left lines (Arabic, Hebrew…) run and align from the right;
+        // "leading" alignment means the start of the line in either direction.
+        .environment(\.layoutDirection, LyricText.direction(of: line) == .rightToLeft ? .rightToLeft : .leftToRight)
+        .typesettingLanguage(Locale.Language(identifier: LyricText.language(of: line, song: language) ?? "und"),
+                             isEnabled: LyricText.language(of: line, song: language) != nil)
     }
 
     private var stackedLines: some View {

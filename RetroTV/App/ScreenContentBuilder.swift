@@ -28,6 +28,7 @@ extension AppModel {
                     content.lyricLine = line
                     content.nextLyricLine = state.nextLyricLine
                     content.lineProgress = screenBuilder.lineProgress(at: date)
+                    content.lyricLanguage = channelLyrics?.language
                 } else {
                     content.lyricsNote = Self.noLyricsNote(simulated: state.isSimulated)
                 }

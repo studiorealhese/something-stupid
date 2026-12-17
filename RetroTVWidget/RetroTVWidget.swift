@@ -36,6 +36,8 @@ struct DeviceWidgetEntry: TimelineEntry {
     let ping: Date?
     /// The wallpaper piece behind this widget (seamless mode), if set up.
     var wallpaper: CGImage? = nil
+    /// The original lyric styles chosen in the app.
+    var lyricsStyle: LyricsStyle? = nil
 
     static let placeholder = DeviceWidgetEntry(date: .now, skin: .crtSilver, look: DeviceLook.starter(for: .crtSilver),
                                                content: ScreenContent(kind: .song, title: "Something Stupid", subtitle: "your music here"),
@@ -79,7 +81,7 @@ struct DeviceWidgetProvider: TimelineProvider {
 
         func entry(_ date: Date, _ content: ScreenContent) -> DeviceWidgetEntry {
             DeviceWidgetEntry(date: date, skin: skin, look: look, content: content, artwork: artwork, photo: photo, ping: ping,
-                              wallpaper: wallpaper)
+                              wallpaper: wallpaper, lyricsStyle: state.lyricsStyle)
         }
 
         var result = [entry(start, Self.content(content, at: start, endsAt: state.playbackEndsAt))]
@@ -175,7 +177,7 @@ struct DeviceWidgetView: View {
     private func device(_ skin: DeviceSkin) -> some View {
         SkinDeviceView(skin: skin, stickers: entry.look.stickers) { index, size in
             DeviceScreenView(content: entry.content, look: entry.look, index: index, size: size,
-                             artwork: entry.artwork, photo: entry.photo)
+                             artwork: entry.artwork, photo: entry.photo, lyricsStyle: entry.lyricsStyle)
         }
     }
 

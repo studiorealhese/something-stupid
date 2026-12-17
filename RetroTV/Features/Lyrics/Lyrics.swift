@@ -12,6 +12,10 @@ struct Lyrics: Codable, Hashable {
     /// Shown under the lyrics, as licences usually require.
     var attribution: String
     var providerID: String
+    /// BCP 47 language of the original lyrics ("ar", "he", "ko", "ja",
+    /// "zh-Hans"…; "mul" for songs mixing languages). Lyrics are always shown
+    /// in their original language; a licensed translation would be separate.
+    var language: String? = nil
 }
 
 /// A source of lyrics. Real providers must be licensed for display (e.g. a
@@ -144,6 +148,20 @@ enum DemoCatalog {
                   artworkURL: nil, durationMs: 84_000, spotifyURL: nil),
         TrackInfo(id: "demo-static", title: "Static on channel three", artist: "Rabbit Ears", album: "Test Pattern",
                   artworkURL: nil, durationMs: 72_000, spotifyURL: nil),
+        // International demos: original text in each script, for testing
+        // right-to-left, CJK, mixed lines and fonts. Not real songs.
+        TrackInfo(id: "demo-ar", title: "ليلة الراديو", artist: "عيّنة", album: "Something Stupid Demos",
+                  artworkURL: nil, durationMs: 48_000, spotifyURL: nil),
+        TrackInfo(id: "demo-he", title: "ערוץ שלוש", artist: "דוגמה", album: "Something Stupid Demos",
+                  artworkURL: nil, durationMs: 48_000, spotifyURL: nil),
+        TrackInfo(id: "demo-ko", title: "작은 노래", artist: "샘플", album: "Something Stupid Demos",
+                  artworkURL: nil, durationMs: 48_000, spotifyURL: nil),
+        TrackInfo(id: "demo-ja", title: "夜のラジオ", artist: "サンプル", album: "Something Stupid Demos",
+                  artworkURL: nil, durationMs: 48_000, spotifyURL: nil),
+        TrackInfo(id: "demo-zh", title: "第三频道", artist: "示例", album: "Something Stupid Demos",
+                  artworkURL: nil, durationMs: 48_000, spotifyURL: nil),
+        TrackInfo(id: "demo-mixed", title: "Mixed signals", artist: "Sample artist", album: "Something Stupid Demos",
+                  artworkURL: nil, durationMs: 56_000, spotifyURL: nil),
     ]
 
     static let lyrics: [String: Lyrics] = [
@@ -190,10 +208,63 @@ enum DemoCatalog {
             (56_000, "Static on channel three"),
             (63_000, "Static, static, you and me"),
         ]),
+        "demo-ar": synced([
+            (1_000, "أدر القرص وابحث عني"),
+            (8_000, "أغنية صغيرة في هواء المساء"),
+            (15_000, "يَا قَمَرُ، غَنِّ مَعِي"),
+            (22_000, "قلب من ورق وصوت خفيف"),
+            (29_000, "كل قناة بداية جديدة"),
+            (36_000, "الساعة ١٠:٣٠ وما زلت هنا"),
+            (42_000, "أدر القرص وابحث عني"),
+        ], language: "ar"),
+        "demo-he": synced([
+            (1_000, "סובב את הכפתור ומצא אותי"),
+            (8_000, "שיר קטן באוויר של ערב"),
+            (15_000, "רעש לבן ולב של נייר"),
+            (22_000, "10:30 בלילה ואני עוד כאן"),
+            (29_000, "כל ערוץ הוא התחלה"),
+            (36_000, "סובב את הכפתור ומצא אותי"),
+        ], language: "he"),
+        "demo-ko": synced([
+            (1_000, "다이얼을 돌려 나를 찾아줘"),
+            (8_000, "저녁 공기 속 작은 노래"),
+            (15_000, "종이 하트와 지지직 소리"),
+            (22_000, "모든 채널이 새로운 시작"),
+            (29_000, "서랍 속에 쪽지를 남겨줘"),
+            (36_000, "다이얼을 돌려 나를 찾아줘"),
+        ], language: "ko"),
+        "demo-ja": synced([
+            (1_000, "ダイヤルを回して 私を見つけて"),
+            (8_000, "夕暮れの空に 小さな歌"),
+            (15_000, "紙のハートと ノイズの音"),
+            (22_000, "今夜 雨 静か"),
+            (29_000, "引き出しに 手紙を残して"),
+            (36_000, "ダイヤルを回して 私を見つけて"),
+        ], language: "ja"),
+        "demo-zh": synced([
+            (1_000, "转动旋钮 找到我"),
+            (8_000, "晚风里的一首小歌"),
+            (15_000, "纸做的心和沙沙的声音"),
+            (22_000, "今夜 雨 静"),
+            (29_000, "每个频道都是新的开始"),
+            (36_000, "在抽屉里给我留一张纸条"),
+        ], language: "zh-Hans"),
+        "demo-mixed": synced([
+            (1_000, "Turn the dial, 나를 찾아줘"),
+            (7_000, "Hello, مرحبا, שלום ✨"),
+            (13_000, "مرحبا my friend, see you soon"),
+            (19_000, "東京 to Seoul, 서울에서 東京へ"),
+            (25_000, "לילה טוב, good night 🌙"),
+            (31_000, "नमस्ते, static on the line"),
+            (37_000, "หมุนหน้าปัดแล้วหาฉันให้เจอ"),
+            (43_000, "Ça va? Ünïcödé, Ελληνικά, Кириллица"),
+            (49_000, "👩🏽‍🎤🎧 Turn the dial 📻"),
+        ], language: "mul"),
     ]
 
-    private static func synced(_ lines: [(Int, String)]) -> Lyrics {
+    private static func synced(_ lines: [(Int, String)], language: String = "en") -> Lyrics {
         Lyrics(lines: lines.map { LyricLine(timeMs: $0.0, text: $0.1) }, isSynced: true,
-               attribution: "Original sample text, written for Something Stupid", providerID: "sample")
+               attribution: "Original sample text, written for Something Stupid", providerID: "sample",
+               language: language)
     }
 }

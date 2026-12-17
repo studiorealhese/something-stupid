@@ -324,6 +324,7 @@ private struct PalettePicker: View {
 
 private struct StylePicker: View {
     @Environment(AppModel.self) private var app
+    @State private var showLyricStyles = false
 
     var body: some View {
         let customization = app.customization
@@ -335,14 +336,26 @@ private struct StylePicker: View {
                 Text("Pick a photo under Background.").font(Y2K.body(13)).foregroundStyle(Y2K.soft)
             }
             if customization.currentLook.style == .lyrics {
-                Text("LYRIC MOTION").font(Y2K.label(11)).foregroundStyle(Y2K.soft).padding(.top, 6)
-                FlowChoices(items: LyricMotion.allCases, selected: customization.currentLook.lyricMotion,
-                            title: \.displayName) { customization.currentLook.lyricMotion = $0 }
-                Text("LYRIC SIZE").font(Y2K.label(11)).foregroundStyle(Y2K.soft).padding(.top, 6)
-                FlowChoices(items: LyricSize.allCases, selected: customization.currentLook.lyricSize,
-                            title: \.displayName) { customization.currentLook.lyricSize = $0 }
-                Text("Lyric colours follow Colors, the font follows Type. Lyrics show for demo songs now; for Spotify songs they need a licensed lyrics partner and Spotify's permission, so they say so instead of showing nothing.")
+                Button {
+                    showLyricStyles = true
+                } label: {
+                    HStack {
+                        Text("Lyric style: \(customization.lyricsStyle.preset.displayName)")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                    }
+                }
+                .buttonStyle(.y2kOutline)
+                .accessibilityIdentifier("studio.lyricStyles")
+                Text("11 styles (karaoke, rolling, typewriter, neon, colour pop…) with size, position, alignment, colours, transition and contrast. Shown on every device and in the widget.")
                     .font(Y2K.body(13)).foregroundStyle(Y2K.soft)
+                LyricScriptCheck(look: customization.currentLook, style: customization.lyricsStyle)
+            }
+        }
+        .sheet(isPresented: $showLyricStyles) {
+            NavigationStack {
+                LyricsStyleView()
+                    .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { showLyricStyles = false }.accessibilityIdentifier("lyricStyles.done") } }
             }
         }
     }
@@ -490,5 +503,58 @@ struct FlowChoices<Item: Hashable>: View {
                 }
             }
         }
+    }
+}
+
+/// Every script with the current look, so fonts, direction, wrapping and the
+/// karaoke/typewriter split can be checked at a glance. The samples are
+/// original text, not lyrics from real songs.
+struct LyricScriptCheck: View {
+    let look: DeviceLook
+    var style: LyricsStyle = .default
+
+    static let samples: [(label: String, language: String, line: String)] = [
+        ("English", "en", "Turn the dial and find me there"),
+        ("العربية", "ar", "يَا قَمَرُ، غَنِّ مَعِي في هواء المساء"),
+        ("עברית", "he", "10:30 בלילה ואני עוד כאן"),
+        ("한국어", "ko", "다이얼을 돌려 나를 찾아줘"),
+        ("日本語", "ja", "今夜 雨 静か ダイヤルを回して"),
+        ("中文", "zh-Hans", "今夜 雨 静 每个频道都是新的开始"),
+        ("Mixed", "mul", "Hello, مرحبا, שלום, 안녕 ✨"),
+        ("ไทย", "th", "หมุนหน้าปัดแล้วหาฉันให้เจอ"),
+        ("हिन्दी", "hi", "नमस्ते, static on the line"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("LANGUAGES").font(Y2K.label(11)).foregroundStyle(Y2K.soft).padding(.top, 6)
+            ForEach(Self.samples, id: \.language) { sample in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(sample.label).font(Y2K.label(10)).foregroundStyle(look.palette.ink.opacity(0.6))
+                    // The real renderer and the chosen style, mid-line.
+                    LyricsLinesView(line: sample.line, next: nil, style: Self.compact(style),
+                                    lightBackground: !look.palette.isDark, lineProgress: 0.55, animates: true,
+                                    language: sample.language)
+                        .frame(width: 370, height: 130)
+                        .scaleEffect(0.82)
+                        .frame(width: 303, height: 107)
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(look.palette.background, in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityIdentifier("studio.script.\(sample.language)")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("studio.lyricsScripts")
+    }
+
+    /// Rolling needs the whole song; show those samples as single lines.
+    static func compact(_ style: LyricsStyle) -> LyricsStyle {
+        var s = style
+        s.position = .center
+        s.showNextLine = false
+        return s
     }
 }
