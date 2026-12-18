@@ -12,11 +12,12 @@ struct RetroTVWidgetBundle: WidgetBundle {
 
     var body: some Widget {
         RetroTVWidget()
+        RetroTVLockWidget()
     }
 }
 
 /// The user's device on the Home Screen. The device art fills the widget
-/// (square devices in the small widget, wide devices in the medium one) and
+/// (square devices in small and large, wide devices in medium and extra large) and
 /// is never stretched. The widget shows the last song the app saw; WidgetKit
 /// decides when it refreshes, so it never claims to be live.
 struct RetroTVWidget: Widget {
@@ -26,8 +27,40 @@ struct RetroTVWidget: Widget {
         }
         .configurationDisplayName("Something Stupid")
         .description("Your device, showing what you're listening to.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
         .contentMarginsDisabled()
+    }
+}
+
+/// Lock Screen: the lyric line playing now (or the song), in iOS's one-tint
+/// Lock Screen style. Same data as the Home Screen widget, no pictures.
+struct RetroTVLockWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: DeepLink.lockWidgetKind, provider: DeviceWidgetProvider()) { entry in
+            LockWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Something Stupid · Lock Screen")
+        .description("The lyric line or song playing now.")
+        .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct LockWidgetView: View {
+    let entry: DeviceWidgetEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        LockScreenWidgetView(kind: kind, content: entry.content)
+            .containerBackground(for: .widget) { Color.clear }
+            .widgetURL(DeepLink.television.url)
+    }
+
+    private var kind: LockScreenWidgetView.Kind {
+        switch family {
+        case .accessoryCircular: return .circular
+        case .accessoryInline: return .inline
+        default: return .rectangular
+        }
     }
 }
 
@@ -58,33 +91,55 @@ struct DeviceWidgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> DeviceWidgetEntry { .placeholder }
 
     func getSnapshot(in context: Context, completion: @escaping (DeviceWidgetEntry) -> Void) {
-        completion(context.isPreview ? .placeholder : (entries(from: .now, family: Self.blendFamily(context.family)).first ?? .placeholder))
+        completion(context.isPreview ? .placeholder : (entries(from: .now, family: context.family).first ?? .placeholder))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<DeviceWidgetEntry>) -> Void) {
         let store = SharedWidgetStore.live()
         let state = store.loadWidgetState()
-        WidgetDiagnostics.recordBuild(.init(builtAt: .now, family: context.family == .systemMedium ? "medium" : "small",
+        WidgetDiagnostics.recordBuild(.init(builtAt: .now, family: Self.name(context.family),
                                             stateUpdatedAt: state?.updatedAt, ping: state?.diagnosticPing), in: store)
-        let list = entries(from: .now, family: Self.blendFamily(context.family), store: store, state: state)
+        let list = entries(from: .now, family: context.family, store: store, state: state)
         // Ask again after the last change we scheduled, at most hourly.
         let next = min(max((list.last?.date ?? .now).addingTimeInterval(60), Date.now.addingTimeInterval(10 * 60)),
                        Date.now.addingTimeInterval(60 * 60))
         completion(Timeline(entries: list.isEmpty ? [.placeholder] : list, policy: .after(next)))
     }
 
-    static func blendFamily(_ family: WidgetFamily) -> BlendFamily { family == .systemMedium ? .medium : .small }
+    static func size(_ family: WidgetFamily) -> WidgetSize {
+        switch family {
+        case .systemMedium: return .medium
+        case .systemLarge: return .large
+        case .systemExtraLarge: return .extraLarge
+        default: return .small
+        }
+    }
 
-    func entries(from start: Date, family: BlendFamily = .small, store: SharedWidgetStore = .live(),
+    static func isLockScreen(_ family: WidgetFamily) -> Bool {
+        family == .accessoryCircular || family == .accessoryRectangular || family == .accessoryInline
+    }
+
+    static func name(_ family: WidgetFamily) -> String {
+        switch family {
+        case .accessoryCircular: return "lock-circular"
+        case .accessoryRectangular: return "lock-rectangular"
+        case .accessoryInline: return "lock-inline"
+        default: return size(family).rawValue
+        }
+    }
+
+    func entries(from start: Date, family: WidgetFamily = .systemSmall, store: SharedWidgetStore = .live(),
                  state: WidgetState? = nil) -> [DeviceWidgetEntry] {
         guard let state = state ?? store.loadWidgetState() else { return [.placeholder] }
         let skin = state.skin ?? state.device.map { DeviceSkinID(migrating: $0) } ?? .crtSilver
         let look = state.look ?? DeviceLook.starter(for: skin)
         let content = state.content ?? .idle
-        let artwork = store.mediaImage(content.artworkFileName, maxPixelSize: 360)
-        let photo = store.mediaImage(look.photoFileName, maxPixelSize: 600)
+        // Lock Screen widgets are text only: load no pictures (less memory).
+        let lock = Self.isLockScreen(family)
+        let artwork = lock ? nil : store.mediaImage(content.artworkFileName, maxPixelSize: 360)
+        let photo = lock ? nil : store.mediaImage(look.photoFileName, maxPixelSize: 600)
         let ping = state.diagnosticPing.flatMap { start.timeIntervalSince($0) < 300 ? $0 : nil }
-        let wallpaper = store.blendImage(family)
+        let wallpaper = lock ? nil : Self.size(family).blend.flatMap { store.blendImage($0) }
 
         func entry(_ date: Date, _ content: ScreenContent) -> DeviceWidgetEntry {
             DeviceWidgetEntry(date: date, skin: skin, look: look, content: content, artwork: artwork, photo: photo, ping: ping,
@@ -94,7 +149,7 @@ struct DeviceWidgetProvider: TimelineProvider {
         var result = [entry(start, Self.content(content, at: start, endsAt: state.playbackEndsAt))]
         // Lyrics style: one entry per scheduled line (WidgetKit swaps them; it
         // may run a little late, iOS decides).
-        if look.style == .lyrics, content.kind == .song, !state.lyricSchedule.isEmpty {
+        if look.style == .lyrics || lock, content.kind == .song, !state.lyricSchedule.isEmpty {
             func lyric(_ base: ScreenContent, at date: Date) -> ScreenContent {
                 var c = base
                 if let current = state.lyricSchedule.last(where: { $0.date <= date }) {
@@ -146,7 +201,7 @@ struct DeviceWidgetView: View {
 
     var body: some View {
         let skin = entry.skin.skin
-        WidgetTileView(family: DeviceWidgetProvider.blendFamily(family), skin: skin, look: entry.look,
+        WidgetTileView(family: DeviceWidgetProvider.size(family), skin: skin, look: entry.look,
                        content: entry.content, artwork: entry.artwork, photo: entry.photo,
                        lyricsStyle: entry.lyricsStyle, hasWallpaper: entry.wallpaper != nil)
             .overlay(alignment: .bottomTrailing) {

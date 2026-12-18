@@ -7,6 +7,7 @@ enum DeepLink: Equatable {
 
     static let scheme = "retrotv"
     static let widgetKind = "RetroTVWidget"
+    static let lockWidgetKind = "RetroTVLockWidget"
 
     var url: URL {
         switch self {

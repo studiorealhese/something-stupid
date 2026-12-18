@@ -10,6 +10,17 @@ import XCTest
 final class WidgetScreenshotTests: XCTestCase {
     static let small = CGSize(width: 170, height: 170)
     static let medium = CGSize(width: 364, height: 170)
+    static let large = CGSize(width: 364, height: 382)
+    static let extraLarge = CGSize(width: 715, height: 330)   // iPad only
+
+    static func size(_ family: WidgetSize) -> CGSize {
+        switch family {
+        case .small: return small
+        case .medium: return medium
+        case .large: return large
+        case .extraLarge: return extraLarge
+        }
+    }
     static let corner: CGFloat = 23
     static let gap: CGFloat = 22
 
@@ -35,7 +46,7 @@ final class WidgetScreenshotTests: XCTestCase {
 
     /// Old look (device in a white box) beside the new full-bleed tile.
     func testBeforeAndAfter() throws {
-        let pairs: [(DeviceSkin, BlendFamily)] = [(DeviceSkinID.dualRedNavy.skin, .medium), (DeviceSkinID.pocketPink.skin, .small)]
+        let pairs: [(DeviceSkin, WidgetSize)] = [(DeviceSkinID.dualRedNavy.skin, .medium), (DeviceSkinID.pocketPink.skin, .small)]
         let view = Self.homeScreen {
             VStack(alignment: .leading, spacing: Self.gap) {
                 ForEach(pairs.indices, id: \.self) { i in
@@ -57,7 +68,7 @@ final class WidgetScreenshotTests: XCTestCase {
         draft.nextLyricLine = "and the city hummed along"
         draft.lineProgress = 0.55
         let song = draft
-        let cases: [(DeviceSkinID, BlendFamily, LyricsPreset)] = [
+        let cases: [(DeviceSkinID, WidgetSize, LyricsPreset)] = [
             (.dualRedNavy, .medium, .classicKaraoke), (.dualClearPink, .medium, .neon),
             (.pocketPink, .small, .handwritten), (.crtSilver, .small, .softCinematic),
         ]
@@ -73,7 +84,7 @@ final class WidgetScreenshotTests: XCTestCase {
         }
         try attach(lyrics, name: "widgets-lyrics")
 
-        let photos: [(DeviceSkinID, BlendFamily, ScreenStyle)] = [
+        let photos: [(DeviceSkinID, WidgetSize, ScreenStyle)] = [
             (.dualRedNavy, .medium, .photo), (.pocketPink, .small, .photo), (.crtBlack, .small, .song),
         ]
         let photoSheet = Self.homeScreen {
@@ -89,9 +100,76 @@ final class WidgetScreenshotTests: XCTestCase {
         try attach(photoSheet, name: "widgets-photos")
     }
 
+    /// The large size: square devices fill it; wide ones sit on top of a big
+    /// screen showing lyrics. Plus the iPad-only extra large.
+    func testLargeAndExtraLargeWidgets() throws {
+        try sheet("widgets-large", family: .large, skins: DeviceSkin.ordered.filter { $0.family == .square }, columns: 2)
+        let song = Self.lyricSong
+        let wide = Self.homeScreen {
+            VStack(alignment: .leading, spacing: Self.gap) {
+                ForEach(Array(stride(from: 0, to: 6, by: 2)), id: \.self) { r in
+                    HStack(spacing: Self.gap) {
+                        ForEach(DeviceSkin.ordered.filter { $0.family == .wide }[r..<r + 2]) { skin in
+                            Self.labelled(skin.name + " · lyrics") {
+                                Self.tile(skin, family: .large, content: song, style: .lyrics,
+                                          lyricsStyle: .defaults(for: .classicKaraoke))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        try attach(wide, name: "widgets-large-wide-devices")
+        let xl = Self.homeScreen {
+            VStack(alignment: .leading, spacing: Self.gap) {
+                Self.labelled("Extra large (iPad) · Red & Navy") { Self.tile(DeviceSkinID.dualRedNavy.skin, family: .extraLarge) }
+                Self.labelled("Extra large (iPad) · Pink Pocket") { Self.tile(DeviceSkinID.pocketPink.skin, family: .extraLarge) }
+            }
+        }
+        try attach(xl, name: "widgets-extra-large-ipad")
+    }
+
+    /// Lock Screen widgets, drawn white over a dark photo-like background the
+    /// way iOS tints them.
+    func testLockScreenWidgets() throws {
+        let song = Self.lyricSong
+        var plain = song
+        plain.lyricLine = nil
+        plain.nextLyricLine = nil
+        let noLyrics = plain
+        let view = Self.homeScreen {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("9:41").font(.system(size: 80, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                HStack(spacing: 14) {
+                    LockScreenWidgetView(kind: .circular, content: song).frame(width: 76, height: 76)
+                    LockScreenWidgetView(kind: .rectangular, content: song).frame(width: 172, height: 76)
+                }
+                Self.labelled("lyric line playing") { EmptyView() }
+                HStack(spacing: 14) {
+                    LockScreenWidgetView(kind: .circular, content: noLyrics).frame(width: 76, height: 76)
+                    LockScreenWidgetView(kind: .rectangular, content: noLyrics).frame(width: 172, height: 76)
+                }
+                Self.labelled("song without lyrics") { EmptyView() }
+                LockScreenWidgetView(kind: .inline, content: song).frame(width: 260, height: 26, alignment: .leading)
+                LockScreenWidgetView(kind: .inline, content: noLyrics).frame(width: 260, height: 26, alignment: .leading)
+                Self.labelled("inline (above the clock)") { EmptyView() }
+            }
+            .foregroundStyle(.white)
+        }
+        try attach(view, name: "widgets-lock-screen")
+    }
+
+    static let lyricSong: ScreenContent = {
+        var c = ScreenContent(kind: .song, title: "Midnight Tape", subtitle: "Demo Artist", isPlaying: true)
+        c.lyricLine = "we left the radio on all night"
+        c.nextLyricLine = "and the city hummed along"
+        c.lineProgress = 0.55
+        return c
+    }()
+
     // MARK: Drawing
 
-    private func sheet(_ name: String, family: BlendFamily, skins: [DeviceSkin], columns: Int) throws {
+    private func sheet(_ name: String, family: WidgetSize, skins: [DeviceSkin], columns: Int) throws {
         let rows = stride(from: 0, to: skins.count, by: columns).map { Array(skins[$0..<min($0 + columns, skins.count)]) }
         let view = Self.homeScreen {
             VStack(alignment: .leading, spacing: Self.gap) {
@@ -108,11 +186,11 @@ final class WidgetScreenshotTests: XCTestCase {
     }
 
     @ViewBuilder
-    private static func tile(_ skin: DeviceSkin, family: BlendFamily, oldWhiteBox: Bool = false,
+    private static func tile(_ skin: DeviceSkin, family: WidgetSize, oldWhiteBox: Bool = false,
                              content: ScreenContent = ScreenContent(kind: .song, title: "Midnight Tape", subtitle: "Demo Artist", isPlaying: true),
                              style: ScreenStyle? = nil, lyricsStyle: LyricsStyle? = nil,
                              backdrop: ScreenBackdrop? = nil, photo: CGImage? = nil) -> some View {
-        let size = family == .small ? Self.small : Self.medium
+        let size = Self.size(family)
         let look = Self.look(skin, style: style, backdrop: backdrop)
         Group {
             if oldWhiteBox {
@@ -121,7 +199,7 @@ final class WidgetScreenshotTests: XCTestCase {
                     DeviceScreenView(content: content, look: .starter(for: skin.id), index: index, size: size,
                                      artwork: Self.artwork)
                 }
-                .padding(skin.family == .wide && family == .small ? 6 : 0)
+                .padding(skin.family == .wide && !family.isWide ? 6 : 0)
                 .frame(width: size.width, height: size.height)
                 .background(Color.white)
             } else {

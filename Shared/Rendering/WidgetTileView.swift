@@ -1,11 +1,27 @@
 import SwiftUI
 
+/// The Home Screen widget sizes (Extra large exists on iPad only).
+enum WidgetSize: String, CaseIterable, Hashable {
+    case small, medium, large, extraLarge
+
+    /// Wide tiles: a wide device fits them natively.
+    var isWide: Bool { self == .medium || self == .extraLarge }
+    /// The Blend wallpaper piece for this size (Blend is set up for small and medium).
+    var blend: BlendFamily? {
+        switch self {
+        case .small: return .small
+        case .medium: return .medium
+        case .large, .extraLarge: return nil
+        }
+    }
+}
+
 /// What the Home Screen widget draws inside its tile. It lives in Shared so
 /// the widget extension and the screenshot tests render the very same view.
 /// The tile's background (device shell colour, or the Blend wallpaper) is set
 /// by the widget with `containerBackground`; see `tileBackground`.
 struct WidgetTileView: View {
-    let family: BlendFamily
+    let family: WidgetSize
     let skin: DeviceSkin
     let look: DeviceLook
     let content: ScreenContent
@@ -17,7 +33,9 @@ struct WidgetTileView: View {
 
     var body: some View {
         Group {
-            if family == .medium && skin.family == .square {
+            if family == .large && skin.family == .wide {
+                largeWide
+            } else if family.isWide && skin.family == .square {
                 // A square device beside the song in big type.
                 HStack(spacing: 12) {
                     device
@@ -31,7 +49,7 @@ struct WidgetTileView: View {
                     .scaleEffect(skin.fillZoom)
             } else {
                 device
-                    .padding(skin.family == .wide && family == .small ? 6 : 0)
+                    .padding(skin.family == .wide && !family.isWide ? 6 : 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -41,10 +59,34 @@ struct WidgetTileView: View {
     /// The tile colour when there is no Blend wallpaper: the device's shell.
     static func tileBackground(for skin: DeviceSkin) -> Color { skin.bodyColor.color }
 
-    private var device: some View {
+    private var device: some View { device(look) }
+
+    private func device(_ look: DeviceLook) -> some View {
         SkinDeviceView(skin: skin, stickers: look.stickers) { index, size in
             DeviceScreenView(content: content, look: look, index: index, size: size,
                              artwork: artwork, photo: photo, lyricsStyle: lyricsStyle)
+        }
+    }
+
+    /// Large tile, wide device: the console across the top showing the cover,
+    /// and a big screen underneath in the chosen style (lyrics, song, photo…).
+    private var largeWide: some View {
+        var top = look
+        top.style = look.style == .artwork ? .song : .artwork
+        return GeometryReader { geo in
+            let deviceHeight = geo.size.width / skin.family.aspect
+            VStack(spacing: 0) {
+                device(top)
+                    .frame(width: geo.size.width, height: deviceHeight)
+                let panel = CGSize(width: geo.size.width - 28, height: max(40, geo.size.height - deviceHeight - 22))
+                DeviceScreenView(content: content, look: look, index: 0, size: panel,
+                                 artwork: artwork, photo: photo, lyricsStyle: lyricsStyle)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(.black.opacity(0.35), lineWidth: 3))
+                    .padding(.top, 6)
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
     }
 
@@ -80,8 +122,8 @@ struct WidgetTileView: View {
 }
 
 extension DeviceFamily {
-    /// Square art in the small widget, wide art in the medium one.
-    func fitsNatively(_ widget: BlendFamily) -> Bool {
-        (self == .square && widget == .small) || (self == .wide && widget == .medium)
+    /// Square art in the small and large widgets, wide art in medium and extra large.
+    func fitsNatively(_ widget: WidgetSize) -> Bool {
+        self == .square ? !widget.isWide : widget.isWide
     }
 }
