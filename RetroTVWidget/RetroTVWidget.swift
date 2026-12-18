@@ -143,86 +143,31 @@ struct DeviceWidgetProvider: TimelineProvider {
 struct DeviceWidgetView: View {
     let entry: DeviceWidgetEntry
     @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let skin = entry.skin.skin
-        Group {
-            if family == .systemMedium && skin.family == .square {
-                // A square device beside the song in big type.
-                HStack(spacing: 12) {
-                    device(skin)
-                    sideText
-                }
-                .padding(.trailing, 14)
-            } else if entry.wallpaper == nil && skin.family.fitsNatively(family) {
-                // Full bleed: the shell runs to the tile's edges and the
-                // tile itself is the shell colour, like a custom-made widget.
-                device(skin)
-                    .scaleEffect(skin.fillZoom)
-            } else {
-                device(skin)
-                    .padding(skin.family == .wide && family == .systemSmall ? 6 : 0)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-        .overlay(alignment: .bottomTrailing) {
-            if let ping = entry.ping {
-                Text(ping, style: .time)
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .padding(3).background(.black).foregroundStyle(.white)
-            }
-        }
-        .containerBackground(for: .widget) {
-            if let wallpaper = entry.wallpaper {
-                // Seamless: the exact wallpaper behind this widget, so the device
-                // looks like it sits on the Home Screen. iOS drops it in tinted /
-                // clear styles (the device then floats on the system background).
-                Image(decorative: wallpaper, scale: 1).resizable().scaledToFill()
-            } else {
-                // No white box: the tile is the device's own shell colour.
-                skin.bodyColor.color
-            }
-        }
-        .widgetURL(DeepLink.television.url)
-    }
-
-    private func device(_ skin: DeviceSkin) -> some View {
-        SkinDeviceView(skin: skin, stickers: entry.look.stickers) { index, size in
-            DeviceScreenView(content: entry.content, look: entry.look, index: index, size: size,
-                             artwork: entry.artwork, photo: entry.photo, lyricsStyle: entry.lyricsStyle)
-        }
-    }
-
-    private var sideText: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            switch entry.content.kind {
-            case .song:
-                Text(entry.content.title).font(.system(size: 17, weight: .heavy, design: .rounded)).lineLimit(2)
-                Text(entry.content.subtitle).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1).opacity(0.6)
-                if let name = entry.content.sharedWith {
-                    Text("♪ same song · \(name)").font(.system(size: 11, weight: .bold, design: .rounded)).padding(.top, 2)
-                }
-            case .connect:
-                Text("Connect Spotify").font(.system(size: 16, weight: .heavy, design: .rounded))
-                Text("Open the app").font(.system(size: 12, weight: .semibold, design: .rounded)).opacity(0.6)
-            case .idle, .message:
-                Text(entry.content.title).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(2)
-                if !entry.content.subtitle.isEmpty {
-                    Text(entry.content.subtitle).font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(2).opacity(0.6)
+        WidgetTileView(family: DeviceWidgetProvider.blendFamily(family), skin: skin, look: entry.look,
+                       content: entry.content, artwork: entry.artwork, photo: entry.photo,
+                       lyricsStyle: entry.lyricsStyle, hasWallpaper: entry.wallpaper != nil)
+            .overlay(alignment: .bottomTrailing) {
+                if let ping = entry.ping {
+                    Text(ping, style: .time)
+                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .padding(3).background(.black).foregroundStyle(.white)
                 }
             }
-        }
-        .minimumScaleFactor(0.7)
-        .foregroundStyle(entry.wallpaper == nil ? (entry.skin.skin.bodyColor.isDark ? Color.white : Color.black) : .white)
-        .padding(entry.wallpaper == nil ? 0 : 10)
-        .background {
-            if entry.wallpaper != nil {
-                RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.38))
+            .containerBackground(for: .widget) {
+                if let wallpaper = entry.wallpaper {
+                    // Seamless: the exact wallpaper behind this widget, so the device
+                    // looks like it sits on the Home Screen. iOS drops it in tinted /
+                    // clear styles (the device then floats on the system background).
+                    Image(decorative: wallpaper, scale: 1).resizable().scaledToFill()
+                } else {
+                    // No white box: the tile is the device's own shell colour.
+                    WidgetTileView.tileBackground(for: skin)
+                }
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+            .widgetURL(DeepLink.television.url)
     }
 }
 
@@ -238,9 +183,3 @@ struct DeviceWidgetView: View {
     DeviceWidgetEntry.placeholder
 }
 
-private extension DeviceFamily {
-    /// Square art in the small widget, wide art in the medium one.
-    func fitsNatively(_ widget: WidgetFamily) -> Bool {
-        (self == .square && widget == .systemSmall) || (self == .wide && widget == .systemMedium)
-    }
-}
