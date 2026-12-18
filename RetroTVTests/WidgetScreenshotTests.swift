@@ -36,12 +36,12 @@ final class WidgetScreenshotTests: XCTestCase {
     /// Old look (device in a white box) beside the new full-bleed tile.
     func testBeforeAndAfter() throws {
         let pairs: [(DeviceSkin, BlendFamily)] = [(DeviceSkinID.dualRedNavy.skin, .medium), (DeviceSkinID.pocketPink.skin, .small)]
-        let view = homeScreen {
+        let view = Self.homeScreen {
             VStack(alignment: .leading, spacing: Self.gap) {
                 ForEach(pairs.indices, id: \.self) { i in
                     HStack(spacing: Self.gap) {
-                        labelled("before") { tile(pairs[i].0, family: pairs[i].1, oldWhiteBox: true) }
-                        labelled("after") { tile(pairs[i].0, family: pairs[i].1) }
+                        Self.labelled("before") { Self.tile(pairs[i].0, family: pairs[i].1, oldWhiteBox: true) }
+                        Self.labelled("after") { Self.tile(pairs[i].0, family: pairs[i].1) }
                     }
                 }
             }
@@ -53,12 +53,12 @@ final class WidgetScreenshotTests: XCTestCase {
 
     private func sheet(_ name: String, family: BlendFamily, skins: [DeviceSkin], columns: Int) throws {
         let rows = stride(from: 0, to: skins.count, by: columns).map { Array(skins[$0..<min($0 + columns, skins.count)]) }
-        let view = homeScreen {
+        let view = Self.homeScreen {
             VStack(alignment: .leading, spacing: Self.gap) {
                 ForEach(rows.indices, id: \.self) { r in
                     HStack(spacing: Self.gap) {
                         ForEach(rows[r]) { skin in
-                            labelled(skin.name) { tile(skin, family: family) }
+                            Self.labelled(skin.name) { Self.tile(skin, family: family) }
                         }
                     }
                 }
@@ -68,7 +68,7 @@ final class WidgetScreenshotTests: XCTestCase {
     }
 
     @ViewBuilder
-    private func tile(_ skin: DeviceSkin, family: BlendFamily, oldWhiteBox: Bool = false) -> some View {
+    private static func tile(_ skin: DeviceSkin, family: BlendFamily, oldWhiteBox: Bool = false) -> some View {
         let size = family == .small ? Self.small : Self.medium
         let content = ScreenContent(kind: .song, title: "Midnight Tape", subtitle: "Demo Artist", isPlaying: true)
         Group {
@@ -91,14 +91,14 @@ final class WidgetScreenshotTests: XCTestCase {
         .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
     }
 
-    private func labelled<V: View>(_ text: String, @ViewBuilder _ v: () -> V) -> some View {
+    private static func labelled<V: View>(_ text: String, @ViewBuilder _ v: () -> V) -> some View {
         VStack(spacing: 6) {
             v()
             Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
         }
     }
 
-    private func homeScreen<V: View>(@ViewBuilder _ v: () -> V) -> some View {
+    private static func homeScreen<V: View>(@ViewBuilder _ v: () -> V) -> some View {
         v()
             .padding(28)
             .background(LinearGradient(colors: [Color(white: 0.16), Color(red: 0.12, green: 0.08, blue: 0.10), Color(white: 0.05)],
