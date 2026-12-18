@@ -35,8 +35,13 @@ struct SkinDeviceView<Screen: View>: View {
                 screen(index, frame.size)
                     .frame(width: frame.width + 4, height: frame.height + 4)
                     .clipped()
+                    .overlay(ScreenGlass(kind: skin.kind, size: frame.size))
                     .position(x: frame.midX, y: frame.midY)
             }
+            // Glass sits *inside* the bezel: a soft shadow along the real
+            // edge of each screen opening (from the mask), so the screen
+            // reads as recessed rather than a flat sticker.
+            innerShadow(in: size)
         }
         .frame(width: size.width, height: size.height)
         .mask {
@@ -48,6 +53,49 @@ struct SkinDeviceView<Screen: View>: View {
             }
             .frame(width: size.width, height: size.height)
         }
+    }
+
+    private func innerShadow(in size: CGSize) -> some View {
+        let radius = max(1.5, min(size.width, size.height) * 0.012)
+        return Rectangle()
+            .fill(Color.black.opacity(0.55))
+            .overlay {
+                ZStack {
+                    ArtImage.image(skin.maskAsset).resizable().luminanceToAlpha()
+                    if let second = skin.secondaryMaskAsset {
+                        ArtImage.image(second).resizable().luminanceToAlpha()
+                    }
+                }
+                .blendMode(.destinationOut)
+            }
+            .compositingGroup()
+            .blur(radius: radius)
+            .offset(y: radius * 0.6)
+            .frame(width: size.width, height: size.height)
+            .allowsHitTesting(false)
+    }
+}
+
+/// A screen's glass: darker toward the edges (deeper on tube TVs) and a soft
+/// diagonal reflection across the top, like the glossy shells around it.
+struct ScreenGlass: View {
+    let kind: DeviceSkin.Kind
+    let size: CGSize
+
+    var body: some View {
+        let long = max(size.width, size.height)
+        ZStack {
+            RadialGradient(colors: [.clear, .black.opacity(kind == .tv ? 0.38 : 0.2)], center: .center,
+                           startRadius: long * (kind == .tv ? 0.28 : 0.38), endRadius: long * 0.72)
+            LinearGradient(stops: [.init(color: .white.opacity(0.2), location: 0),
+                                   .init(color: .white.opacity(0.07), location: 0.34),
+                                   .init(color: .clear, location: 0.36)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .blendMode(.screen)
+        }
+        .frame(width: size.width, height: size.height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -339,8 +387,10 @@ extension DeviceScreenView {
         if let line = content.lyricLine, let lyricsStyle {
             // The original renderer, laid out on its 370 × 287 screen and scaled
             // to this device's screen.
-            let canvas = CGSize(width: 370, height: 287)
-            let scale = min(self.size.width / canvas.width, self.size.height / canvas.height)
+            // The canvas takes this screen's shape (at least 370 × 287), so
+            // backdrops such as Neon's dim fill the whole screen, never a box.
+            let scale = min(self.size.width / 370, self.size.height / 287)
+            let canvas = CGSize(width: self.size.width / scale, height: self.size.height / scale)
             LyricsLinesView(line: line, next: content.nextLyricLine, style: lyricsStyle,
                             lightBackground: !look.palette.isDark, lineProgress: content.lineProgress,
                             animates: true, language: content.lyricLanguage)

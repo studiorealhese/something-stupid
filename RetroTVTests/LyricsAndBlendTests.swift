@@ -152,7 +152,7 @@ final class WidgetFullBleedTests: XCTestCase {
 
     func testWideConsolesGrowToCloseTheStripsAndEveryTileHasAShellColour() {
         XCTAssertGreaterThan(DeviceSkinID.dualRedNavy.skin.fillZoom, 1.05)
-        XCTAssertEqual(DeviceSkinID.crtSilver.skin.fillZoom, 1)
+        XCTAssertEqual(DeviceSkinID.crtSilver.skin.fillZoom, 1.05, accuracy: 0.001)
         XCTAssertTrue(DeviceSkinID.dualRedNavy.skin.bodyColor.isDark)
         XCTAssertFalse(DeviceSkinID.pocketPink.skin.bodyColor.isDark)
     }

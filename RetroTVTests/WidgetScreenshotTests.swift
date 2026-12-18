@@ -167,6 +167,51 @@ final class WidgetScreenshotTests: XCTestCase {
         return c
     }()
 
+    /// Two ways for the wide consoles to fill the medium tile: A grows them
+    /// to the edges (the side grips are cut a little), B keeps the whole
+    /// console with the shell colour around it.
+    func testWideConsoleOptions() throws {
+        let wide = DeviceSkin.ordered.filter { $0.family == .wide }
+        let view = Self.homeScreen {
+            VStack(alignment: .leading, spacing: Self.gap) {
+                ForEach(wide) { skin in
+                    HStack(spacing: Self.gap) {
+                        Self.labelled("A · " + skin.name) { Self.tile(skin, family: .medium) }
+                        Self.labelled("B · " + skin.name) { Self.tile(skin, family: .medium, wideZoom: 1) }
+                    }
+                }
+            }
+        }
+        try attach(view, name: "widgets-wide-options")
+    }
+
+    /// The Studio preview as in the app (Ice screen colour, nothing playing),
+    /// to check the screen glass on every square device.
+    func testStudioScreens() throws {
+        var look = DeviceLook()
+        look.palette = .ice
+        let idle = ScreenContent.idle
+        let screenLook = look
+        let view = Self.homeScreen {
+            VStack(spacing: Self.gap) {
+                ForEach(Array(stride(from: 0, to: 8, by: 2)), id: \.self) { r in
+                    HStack(spacing: Self.gap) {
+                        ForEach(DeviceSkin.ordered.filter { $0.family == .square }[r..<r + 2]) { skin in
+                            Self.labelled(skin.name) {
+                                SkinDeviceView(skin: skin) { index, size in
+                                    DeviceScreenView(content: idle, look: screenLook, index: index, size: size)
+                                }
+                                .frame(width: 300, height: 300)
+                            }
+                        }
+                    }
+                }
+            }
+            .background(Color.white)
+        }
+        try attach(view, name: "studio-screens-glass")
+    }
+
     // MARK: Drawing
 
     private func sheet(_ name: String, family: WidgetSize, skins: [DeviceSkin], columns: Int) throws {
@@ -189,7 +234,8 @@ final class WidgetScreenshotTests: XCTestCase {
     private static func tile(_ skin: DeviceSkin, family: WidgetSize, oldWhiteBox: Bool = false,
                              content: ScreenContent = ScreenContent(kind: .song, title: "Midnight Tape", subtitle: "Demo Artist", isPlaying: true),
                              style: ScreenStyle? = nil, lyricsStyle: LyricsStyle? = nil,
-                             backdrop: ScreenBackdrop? = nil, photo: CGImage? = nil) -> some View {
+                             backdrop: ScreenBackdrop? = nil, photo: CGImage? = nil,
+                             wideZoom: CGFloat? = nil) -> some View {
         let size = Self.size(family)
         let look = Self.look(skin, style: style, backdrop: backdrop)
         Group {
@@ -204,7 +250,7 @@ final class WidgetScreenshotTests: XCTestCase {
                 .background(Color.white)
             } else {
                 WidgetTileView(family: family, skin: skin, look: look, content: content,
-                               artwork: Self.artwork, photo: photo, lyricsStyle: lyricsStyle)
+                               artwork: Self.artwork, photo: photo, lyricsStyle: lyricsStyle, wideZoom: wideZoom)
                     .frame(width: size.width, height: size.height)
                     .background(WidgetTileView.tileBackground(for: skin))
             }

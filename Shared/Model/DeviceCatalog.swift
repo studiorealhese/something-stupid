@@ -182,7 +182,10 @@ struct DeviceSkin: Hashable, Identifiable {
     var fillZoom: CGFloat {
         let reach = screens.map { max(0.5 - $0.minX, $0.maxX - 0.5, 0.5 - $0.minY, $0.maxY - 0.5) }.max() ?? 0.5
         let safe = 0.5 / min(reach + 0.03, 0.5)
-        return max(1, min(1 / bodyHeight, safe))
+        // Square shells: grow 5 % so the art's own outer edge (a thin light
+        // anti-aliased line) falls outside the tile and iOS's corner is the edge.
+        let wanted = family == .square ? 1.05 : 1 / bodyHeight
+        return max(1, min(wanted, safe))
     }
 
     /// Picker order: square devices, then wide ones.

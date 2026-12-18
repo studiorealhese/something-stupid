@@ -30,6 +30,13 @@ struct WidgetTileView: View {
     var lyricsStyle: LyricsStyle?
     /// Seamless mode: the Blend wallpaper sits behind, so the device floats.
     var hasWallpaper = false
+    /// Override for how much a wide console grows to fill its tile (1 = whole
+    /// console visible, nothing cut). nil: the device's own `fillZoom`.
+    var wideZoom: CGFloat? = nil
+
+    private var zoom: CGFloat { skin.family == .wide ? (wideZoom ?? skin.fillZoom) : skin.fillZoom }
+    /// Extra large (iPad) tiles are about twice as big: bigger type there.
+    private var textScale: CGFloat { family == .extraLarge ? 1.9 : (family == .large ? 1.5 : 1) }
 
     var body: some View {
         Group {
@@ -46,7 +53,7 @@ struct WidgetTileView: View {
                 // Full bleed: the shell runs to the tile's edges and the
                 // tile itself is the shell colour, like a custom-made widget.
                 device
-                    .scaleEffect(skin.fillZoom)
+                    .scaleEffect(zoom)
             } else {
                 device
                     .padding(skin.family == .wide && !family.isWide ? 6 : 0)
@@ -68,44 +75,34 @@ struct WidgetTileView: View {
         }
     }
 
-    /// Large tile, wide device: the console across the top showing the cover,
-    /// and a big screen underneath in the chosen style (lyrics, song, photo…).
+    /// Large tile, wide device: the whole console, its screen playing the
+    /// chosen style (lyrics play right there, as in the app), with the song
+    /// in big type underneath.
     private var largeWide: some View {
-        var top = look
-        top.style = look.style == .artwork ? .song : .artwork
-        return GeometryReader { geo in
-            let deviceHeight = geo.size.width / skin.family.aspect
-            VStack(spacing: 0) {
-                device(top)
-                    .frame(width: geo.size.width, height: deviceHeight)
-                let panel = CGSize(width: geo.size.width - 28, height: max(40, geo.size.height - deviceHeight - 22))
-                DeviceScreenView(content: content, look: look, index: 0, size: panel,
-                                 artwork: artwork, photo: photo, lyricsStyle: lyricsStyle)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(.black.opacity(0.35), lineWidth: 3))
-                    .padding(.top, 6)
-            }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+        VStack(spacing: 14) {
+            device
+            sideText
+                .padding(.horizontal, 18)
         }
+        .frame(maxHeight: .infinity)
     }
 
     private var sideText: some View {
         VStack(alignment: .leading, spacing: 4) {
             switch content.kind {
             case .song:
-                Text(content.title).font(.system(size: 17, weight: .heavy, design: .rounded)).lineLimit(2)
-                Text(content.subtitle).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1).opacity(0.6)
+                Text(content.title).font(.system(size: 17 * textScale, weight: .heavy, design: .rounded)).lineLimit(2)
+                Text(content.subtitle).font(.system(size: 13 * textScale, weight: .semibold, design: .rounded)).lineLimit(1).opacity(0.6)
                 if let name = content.sharedWith {
-                    Text("♪ same song · \(name)").font(.system(size: 11, weight: .bold, design: .rounded)).padding(.top, 2)
+                    Text("♪ same song · \(name)").font(.system(size: 11 * textScale, weight: .bold, design: .rounded)).padding(.top, 2)
                 }
             case .connect:
-                Text("Connect Spotify").font(.system(size: 16, weight: .heavy, design: .rounded))
-                Text("Open the app").font(.system(size: 12, weight: .semibold, design: .rounded)).opacity(0.6)
+                Text("Connect Spotify").font(.system(size: 16 * textScale, weight: .heavy, design: .rounded))
+                Text("Open the app").font(.system(size: 12 * textScale, weight: .semibold, design: .rounded)).opacity(0.6)
             case .idle, .message:
-                Text(content.title).font(.system(size: 15, weight: .heavy, design: .rounded)).lineLimit(2)
+                Text(content.title).font(.system(size: 15 * textScale, weight: .heavy, design: .rounded)).lineLimit(2)
                 if !content.subtitle.isEmpty {
-                    Text(content.subtitle).font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(2).opacity(0.6)
+                    Text(content.subtitle).font(.system(size: 12 * textScale, weight: .semibold, design: .rounded)).lineLimit(2).opacity(0.6)
                 }
             }
         }
