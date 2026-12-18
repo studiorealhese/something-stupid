@@ -49,6 +49,46 @@ final class WidgetScreenshotTests: XCTestCase {
         try attach(view, name: "widgets-before-after")
     }
 
+    /// Lyrics on the widget (original test lines, never real lyrics) in a
+    /// few of the original lyric styles, and a photo on the screen.
+    func testLyricsAndPhotoWidgets() throws {
+        var draft = ScreenContent(kind: .song, title: "Midnight Tape", subtitle: "Demo Artist", isPlaying: true)
+        draft.lyricLine = "we left the radio on all night"
+        draft.nextLyricLine = "and the city hummed along"
+        draft.lineProgress = 0.55
+        let song = draft
+        let cases: [(DeviceSkinID, BlendFamily, LyricsPreset)] = [
+            (.dualRedNavy, .medium, .classicKaraoke), (.dualClearPink, .medium, .neon),
+            (.pocketPink, .small, .handwritten), (.crtSilver, .small, .softCinematic),
+        ]
+        let lyrics = Self.homeScreen {
+            VStack(alignment: .leading, spacing: Self.gap) {
+                ForEach(cases.indices, id: \.self) { i in
+                    Self.labelled("lyrics · \(cases[i].2.displayName)") {
+                        Self.tile(cases[i].0.skin, family: cases[i].1, content: song, style: .lyrics,
+                                  lyricsStyle: .defaults(for: cases[i].2))
+                    }
+                }
+            }
+        }
+        try attach(lyrics, name: "widgets-lyrics")
+
+        let photos: [(DeviceSkinID, BlendFamily, ScreenStyle)] = [
+            (.dualRedNavy, .medium, .photo), (.pocketPink, .small, .photo), (.crtBlack, .small, .song),
+        ]
+        let photoSheet = Self.homeScreen {
+            VStack(alignment: .leading, spacing: Self.gap) {
+                ForEach(photos.indices, id: \.self) { i in
+                    Self.labelled(photos[i].2 == .photo ? "photo style" : "photo background") {
+                        Self.tile(photos[i].0.skin, family: photos[i].1, content: song, style: photos[i].2,
+                                  backdrop: .photo, photo: Self.photo)
+                    }
+                }
+            }
+        }
+        try attach(photoSheet, name: "widgets-photos")
+    }
+
     // MARK: Drawing
 
     private func sheet(_ name: String, family: BlendFamily, skins: [DeviceSkin], columns: Int) throws {
@@ -68,9 +108,12 @@ final class WidgetScreenshotTests: XCTestCase {
     }
 
     @ViewBuilder
-    private static func tile(_ skin: DeviceSkin, family: BlendFamily, oldWhiteBox: Bool = false) -> some View {
+    private static func tile(_ skin: DeviceSkin, family: BlendFamily, oldWhiteBox: Bool = false,
+                             content: ScreenContent = ScreenContent(kind: .song, title: "Midnight Tape", subtitle: "Demo Artist", isPlaying: true),
+                             style: ScreenStyle? = nil, lyricsStyle: LyricsStyle? = nil,
+                             backdrop: ScreenBackdrop? = nil, photo: CGImage? = nil) -> some View {
         let size = family == .small ? Self.small : Self.medium
-        let content = ScreenContent(kind: .song, title: "Midnight Tape", subtitle: "Demo Artist", isPlaying: true)
+        let look = Self.look(skin, style: style, backdrop: backdrop)
         Group {
             if oldWhiteBox {
                 // What 0.1.0 drew: the device fitted inside a white tile.
@@ -82,13 +125,20 @@ final class WidgetScreenshotTests: XCTestCase {
                 .frame(width: size.width, height: size.height)
                 .background(Color.white)
             } else {
-                WidgetTileView(family: family, skin: skin, look: .starter(for: skin.id), content: content,
-                               artwork: Self.artwork)
+                WidgetTileView(family: family, skin: skin, look: look, content: content,
+                               artwork: Self.artwork, photo: photo, lyricsStyle: lyricsStyle)
                     .frame(width: size.width, height: size.height)
                     .background(WidgetTileView.tileBackground(for: skin))
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+    }
+
+    private static func look(_ skin: DeviceSkin, style: ScreenStyle?, backdrop: ScreenBackdrop?) -> DeviceLook {
+        var look = DeviceLook.starter(for: skin.id)
+        if let style { look.style = style }
+        if let backdrop { look.backdrop = backdrop }
+        return look
     }
 
     private static func labelled<V: View>(_ text: String, @ViewBuilder _ v: () -> V) -> some View {
@@ -115,6 +165,24 @@ final class WidgetScreenshotTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+
+    /// An original stand-in "photo" (sky, sun, hills): no real picture.
+    static let photo: CGImage? = {
+        let size = CGSize(width: 400, height: 300)
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            let c = ctx.cgContext
+            let sky = [UIColor(red: 1, green: 0.72, blue: 0.55, alpha: 1).cgColor, UIColor(red: 0.55, green: 0.45, blue: 0.85, alpha: 1).cgColor] as CFArray
+            c.drawLinearGradient(CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: sky, locations: [0, 1])!,
+                                 start: CGPoint(x: 0, y: size.height), end: .zero, options: [])
+            UIColor(red: 1, green: 0.9, blue: 0.6, alpha: 1).setFill()
+            c.fillEllipse(in: CGRect(x: 240, y: 60, width: 90, height: 90))
+            UIColor(red: 0.25, green: 0.2, blue: 0.4, alpha: 1).setFill()
+            c.fillEllipse(in: CGRect(x: -80, y: 200, width: 360, height: 220))
+            UIColor(red: 0.35, green: 0.25, blue: 0.5, alpha: 1).setFill()
+            c.fillEllipse(in: CGRect(x: 160, y: 220, width: 360, height: 200))
+        }
+        return image.cgImage
+    }()
 
     /// Original placeholder cover art (a soft gradient), no real album art.
     static let artwork: CGImage? = {
