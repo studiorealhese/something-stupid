@@ -18,7 +18,7 @@ settings:
     WIDGET_BUNDLE_ID: com.studiorealhese.retrotv.widget
     APP_GROUP_ID: group.com.studiorealhese.retrotv
     DEVELOPMENT_TEAM: ""          # set in Codemagic (env var) or here
-    MARKETING_VERSION: "0.2.1"
+    MARKETING_VERSION: "0.2.2"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
