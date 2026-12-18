@@ -155,12 +155,18 @@ struct DeviceWidgetView: View {
                     sideText
                 }
                 .padding(.trailing, 14)
+            } else if entry.wallpaper == nil && skin.family.fitsNatively(family) {
+                // Full bleed: the shell runs to the tile's edges and the
+                // tile itself is the shell colour, like a custom-made widget.
+                device(skin)
+                    .scaleEffect(skin.fillZoom)
             } else {
                 device(skin)
                     .padding(skin.family == .wide && family == .systemSmall ? 6 : 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
         .overlay(alignment: .bottomTrailing) {
             if let ping = entry.ping {
                 Text(ping, style: .time)
@@ -175,7 +181,8 @@ struct DeviceWidgetView: View {
                 // clear styles (the device then floats on the system background).
                 Image(decorative: wallpaper, scale: 1).resizable().scaledToFill()
             } else {
-                colorScheme == .dark ? Color.black : Color.white
+                // No white box: the tile is the device's own shell colour.
+                skin.bodyColor.color
             }
         }
         .widgetURL(DeepLink.television.url)
@@ -208,7 +215,7 @@ struct DeviceWidgetView: View {
             }
         }
         .minimumScaleFactor(0.7)
-        .foregroundStyle(entry.wallpaper == nil ? Color.primary : .white)
+        .foregroundStyle(entry.wallpaper == nil ? (entry.skin.skin.bodyColor.isDark ? Color.white : Color.black) : .white)
         .padding(entry.wallpaper == nil ? 0 : 10)
         .background {
             if entry.wallpaper != nil {
@@ -229,4 +236,11 @@ struct DeviceWidgetView: View {
     RetroTVWidget()
 } timeline: {
     DeviceWidgetEntry.placeholder
+}
+
+private extension DeviceFamily {
+    /// Square art in the small widget, wide art in the medium one.
+    func fitsNatively(_ widget: WidgetFamily) -> Bool {
+        (self == .square && widget == .systemSmall) || (self == .wide && widget == .systemMedium)
+    }
 }

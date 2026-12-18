@@ -132,3 +132,28 @@ final class WidgetArtMemoryTests: XCTestCase {
         XCTAssertNil(ArtImage.maxPixels, "only the widget extension shrinks art")
     }
 }
+
+/// The widget fills its tile with the device (no white box) without cutting
+/// off a screen.
+final class WidgetFullBleedTests: XCTestCase {
+    func testZoomNeverCutsAScreen() {
+        for skin in DeviceSkin.ordered {
+            let zoom = skin.fillZoom
+            XCTAssertGreaterThanOrEqual(zoom, 1, skin.name)
+            for screen in skin.screens {
+                // After scaling about the centre, every screen edge stays inside the tile.
+                for edge in [screen.minX, screen.maxX, screen.minY, screen.maxY] {
+                    let scaled = 0.5 + (edge - 0.5) * zoom
+                    XCTAssert(scaled > 0 && scaled < 1, "\(skin.name) screen cut at zoom \(zoom)")
+                }
+            }
+        }
+    }
+
+    func testWideConsolesGrowToCloseTheStripsAndEveryTileHasAShellColour() {
+        XCTAssertGreaterThan(DeviceSkinID.dualRedNavy.skin.fillZoom, 1.05)
+        XCTAssertEqual(DeviceSkinID.crtSilver.skin.fillZoom, 1)
+        XCTAssertTrue(DeviceSkinID.dualRedNavy.skin.bodyColor.isDark)
+        XCTAssertFalse(DeviceSkinID.pocketPink.skin.bodyColor.isDark)
+    }
+}

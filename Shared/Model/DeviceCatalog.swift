@@ -141,6 +141,50 @@ struct DeviceSkin: Hashable, Identifiable {
         return Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
     }()
 
+    /// The shell colour at the device's edge, sampled from its art. The
+    /// widget fills its whole tile with it, so the device *is* the widget
+    /// (edge to edge, iOS's own rounded corners) instead of sitting in a box.
+    var bodyColor: TVColor {
+        switch id {
+        case .crtSilver: return TVColor(hex: 0x9A9B9C)
+        case .crtBlack: return TVColor(hex: 0x222022)
+        case .pocketHeartWhite: return TVColor(hex: 0xCFCFD0)
+        case .pocketPink: return TVColor(hex: 0xE393B6)
+        case .arcadePink: return TVColor(hex: 0xF8A5CE)
+        case .pixelArcadeWhite: return TVColor(hex: 0x1C1C1D)
+        case .arcadeMetal: return TVColor(hex: 0x929399)
+        case .mp3Classic: return TVColor(hex: 0xDFE1E2)
+        case .dualClearCyan: return TVColor(hex: 0xC4C3CD)
+        case .dualClearPink: return TVColor(hex: 0xEBAACB)
+        case .dualRedNavy: return TVColor(hex: 0x23314B)
+        case .cyberClear: return TVColor(hex: 0xC3C0C7)
+        case .musicDeckSilver: return TVColor(hex: 0xB5B6B8)
+        case .terminalBlack: return TVColor(hex: 0x262728)
+        }
+    }
+
+    /// Fraction of the art's height the shell covers (opaque rows of the
+    /// frame PNG). Wide consoles leave transparent strips above and below.
+    var bodyHeight: CGFloat {
+        switch id {
+        case .dualClearCyan, .terminalBlack: return 434.0 / 476
+        case .dualClearPink: return 426.0 / 476
+        case .dualRedNavy: return 406.0 / 476
+        case .cyberClear: return 402.0 / 476
+        case .musicDeckSilver: return 446.0 / 476
+        default: return 1
+        }
+    }
+
+    /// How much the widget enlarges the art so the shell reaches the tile's
+    /// edges: enough to close the strips, never so much that a screen is cut
+    /// (each screen keeps a small margin inside the tile).
+    var fillZoom: CGFloat {
+        let reach = screens.map { max(0.5 - $0.minX, $0.maxX - 0.5, 0.5 - $0.minY, $0.maxY - 0.5) }.max() ?? 0.5
+        let safe = 0.5 / min(reach + 0.03, 0.5)
+        return max(1, min(1 / bodyHeight, safe))
+    }
+
     /// Picker order: square devices, then wide ones.
     static let ordered: [DeviceSkin] = DeviceSkinID.allCases.map { $0.skin }
 }
