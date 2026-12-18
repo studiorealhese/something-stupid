@@ -464,6 +464,8 @@ final class WidgetSync {
         comparable.lyricSchedule = lastWritten?.lyricSchedule ?? state.lyricSchedule
         comparable.playbackEndsAt = lastWritten?.playbackEndsAt ?? state.playbackEndsAt
         if let last = lastWritten, last == comparable,
+           // Lyrics that arrived after the song (or went away) must reach the widget.
+           last.lyricSchedule.isEmpty == state.lyricSchedule.isEmpty,
            abs((last.playbackEndsAt ?? .distantPast).timeIntervalSince(state.playbackEndsAt ?? .distantPast)) < 5 {
             return
         }

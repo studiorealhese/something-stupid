@@ -189,3 +189,22 @@ final class WidgetFullBleedTests: XCTestCase {
         XCTAssertFalse(DeviceSkinID.pocketPink.skin.bodyColor.isDark)
     }
 }
+
+/// Lyrics have to reach the widget, and all of them.
+@MainActor
+final class WidgetLyricsDeliveryTests: XCTestCase {
+    func testLyricsThatLoadAfterTheSongAreStillSentToTheWidget() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("widget-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = SharedWidgetStore(directory: folder, isShared: false)
+        let sync = WidgetSync(store: store)
+        var state = WidgetState()
+        state.content = ScreenContent(kind: .song, title: "Song", subtitle: "Artist", isPlaying: true,
+                                      capturedAt: Date(timeIntervalSince1970: 1_000))
+        sync.write(state)
+        XCTAssertEqual(store.loadWidgetState()?.lyricSchedule.count, 0)
+        state.lyricSchedule = [WidgetLyricEntry(date: Date(timeIntervalSince1970: 1_005), line: "first line", next: nil)]
+        sync.write(state)
+        XCTAssertEqual(store.loadWidgetState()?.lyricSchedule.first?.line, "first line")
+    }
+}

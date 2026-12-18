@@ -23,12 +23,13 @@ extension AppModel {
                let id = sameFrequency.confirmedFriendIDs.first, let friend = social.friend(id) {
                 content.sharedWith = friend.displayName
             }
+            // Also when another device (in the other widget shape) shows the lyrics.
+            content.lyricLanguage = channelLyrics?.language
             if customization.currentLook.style == .lyrics {
                 if let line = state.lyricLine {
                     content.lyricLine = line
                     content.nextLyricLine = state.nextLyricLine
                     content.lineProgress = screenBuilder.lineProgress(at: date)
-                    content.lyricLanguage = channelLyrics?.language
                 } else {
                     content.lyricsNote = Self.noLyricsNote(simulated: state.isSimulated, testLyrics: TestLyrics.isActive)
                 }

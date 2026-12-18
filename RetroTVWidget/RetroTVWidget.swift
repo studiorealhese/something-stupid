@@ -101,9 +101,22 @@ struct DeviceWidgetProvider: TimelineProvider {
                                             stateUpdatedAt: state?.updatedAt, ping: state?.diagnosticPing), in: store)
         let list = entries(from: .now, family: context.family, store: store, state: state)
         // Ask again after the last change we scheduled, at most hourly.
-        let next = min(max((list.last?.date ?? .now).addingTimeInterval(60), Date.now.addingTimeInterval(10 * 60)),
+        var next = min(max((list.last?.date ?? .now).addingTimeInterval(60), Date.now.addingTimeInterval(10 * 60)),
                        Date.now.addingTimeInterval(60 * 60))
+        // A long song has more lines than one timeline holds: come back for
+        // the rest as soon as these run out, instead of freezing on a line.
+        if let more = Self.nextLyricBatch(after: list, schedule: state?.lyricSchedule ?? []) { next = min(next, more) }
         completion(Timeline(entries: list.isEmpty ? [.placeholder] : list, policy: .after(next)))
+    }
+
+    /// Entries per timeline (each is rendered ahead, so memory limits it).
+    static let maxLyricEntries = 24
+
+    /// When the first scheduled line that didn't fit this timeline is due.
+    static func nextLyricBatch(after list: [DeviceWidgetEntry], schedule: [WidgetLyricEntry]) -> Date? {
+        let shown = Set(list.map(\.date))
+        guard let lastShown = schedule.last(where: { shown.contains($0.date) })?.date else { return nil }
+        return schedule.first { $0.date > lastShown }?.date
     }
 
     static func size(_ family: WidgetFamily) -> WidgetSize {
@@ -174,7 +187,7 @@ struct DeviceWidgetProvider: TimelineProvider {
             }
             result[0] = entry(start, Self.content(lyric(content, at: start), at: start, endsAt: state.playbackEndsAt))
             for item in state.lyricSchedule where item.date > start {
-                guard result.count < 24 else { break }
+                guard result.count < Self.maxLyricEntries else { break }
                 result.append(entry(item.date, Self.content(lyric(content, at: item.date), at: item.date, endsAt: state.playbackEndsAt)))
             }
         }

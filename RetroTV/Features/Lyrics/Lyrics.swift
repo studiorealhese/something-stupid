@@ -107,7 +107,7 @@ enum LyricsEngine {
 
     /// Upcoming lines as wall-clock dates, for widget timeline entries.
     static func schedule(lyrics: Lyrics, snapshot: PlaybackSnapshot, now: Date = .now, horizon: TimeInterval = 10 * 60,
-                         limit: Int = 36, offsetMs: Int = 0) -> [WidgetLyricEntry] {
+                         limit: Int = 200, offsetMs: Int = 0) -> [WidgetLyricEntry] {
         guard lyrics.isSynced, snapshot.isPlaying, let track = snapshot.track else { return [] }
         // Lyric time = playback position minus the manual offset.
         let nowMs = LyricsOffset.lyricTime(positionMs: snapshot.progress(at: now), offsetMs: offsetMs)
