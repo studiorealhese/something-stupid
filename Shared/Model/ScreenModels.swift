@@ -395,6 +395,12 @@ struct WidgetState: Codable, Hashable {
     var skin: DeviceSkinID?
     /// The chosen device's look (stickers, screen style, colours, font).
     var look: DeviceLook?
+    /// The device (and its look) for square widgets (small, large) and for
+    /// wide widgets (medium, extra large): a device only shows in its shape.
+    var squareSkin: DeviceSkinID?
+    var squareLook: DeviceLook?
+    var wideSkin: DeviceSkinID?
+    var wideLook: DeviceLook?
     /// What the screen shows, with the time Spotify reported it.
     var content: ScreenContent?
 }

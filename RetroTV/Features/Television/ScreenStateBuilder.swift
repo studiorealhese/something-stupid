@@ -193,7 +193,9 @@ struct ScreenStateBuilder {
         guard isPowerOn, let snapshot = channelSnapshot, let track = snapshot.track, snapshot.isPlaying else { return ([], nil) }
         let remaining = Double(track.durationMs - snapshot.progress(at: date)) / 1000
         let endsAt = date.addingTimeInterval(max(remaining, 0) + 2)
-        guard displayMode == .lyrics, let lyrics else { return ([], endsAt) }
+        // Always scheduled when the song has lyrics: the square and wide
+        // widgets may use different looks, and the Lock Screen shows lyrics.
+        guard let lyrics else { return ([], endsAt) }
         return (LyricsEngine.schedule(lyrics: lyrics, snapshot: snapshot, now: date, offsetMs: lyricsOffsetMs), endsAt)
     }
 }

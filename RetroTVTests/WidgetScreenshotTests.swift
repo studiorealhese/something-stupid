@@ -36,12 +36,10 @@ final class WidgetScreenshotTests: XCTestCase {
 
     func testSmallWidgetsEveryDevice() throws {
         try sheet("widgets-small", family: .small, skins: DeviceSkin.ordered.filter { $0.family == .square }, columns: 2)
-        try sheet("widgets-small-wide-devices", family: .small, skins: DeviceSkin.ordered.filter { $0.family == .wide }, columns: 2)
     }
 
     func testMediumWidgetsEveryDevice() throws {
         try sheet("widgets-medium", family: .medium, skins: DeviceSkin.ordered.filter { $0.family == .wide }, columns: 1)
-        try sheet("widgets-medium-square-devices", family: .medium, skins: DeviceSkin.ordered.filter { $0.family == .square }, columns: 1)
     }
 
     /// Old look (device in a white box) beside the new full-bleed tile.
@@ -104,26 +102,23 @@ final class WidgetScreenshotTests: XCTestCase {
     /// screen showing lyrics. Plus the iPad-only extra large.
     func testLargeAndExtraLargeWidgets() throws {
         try sheet("widgets-large", family: .large, skins: DeviceSkin.ordered.filter { $0.family == .square }, columns: 2)
+        // Lyrics in the screen on the large size.
         let song = Self.lyricSong
-        let wide = Self.homeScreen {
-            VStack(alignment: .leading, spacing: Self.gap) {
-                ForEach(Array(stride(from: 0, to: 6, by: 2)), id: \.self) { r in
-                    HStack(spacing: Self.gap) {
-                        ForEach(DeviceSkin.ordered.filter { $0.family == .wide }[r..<r + 2]) { skin in
-                            Self.labelled(skin.name + " · lyrics") {
-                                Self.tile(skin, family: .large, content: song, style: .lyrics,
-                                          lyricsStyle: .defaults(for: .classicKaraoke))
-                            }
-                        }
+        let lyrics = Self.homeScreen {
+            HStack(spacing: Self.gap) {
+                ForEach([DeviceSkinID.pocketPink, .crtSilver]) { id in
+                    Self.labelled(id.skin.name + " · lyrics") {
+                        Self.tile(id.skin, family: .large, content: song, style: .lyrics,
+                                  lyricsStyle: .defaults(for: .classicKaraoke))
                     }
                 }
             }
         }
-        try attach(wide, name: "widgets-large-wide-devices")
+        try attach(lyrics, name: "widgets-large-lyrics")
         let xl = Self.homeScreen {
             VStack(alignment: .leading, spacing: Self.gap) {
                 Self.labelled("Extra large (iPad) · Red & Navy") { Self.tile(DeviceSkinID.dualRedNavy.skin, family: .extraLarge) }
-                Self.labelled("Extra large (iPad) · Pink Pocket") { Self.tile(DeviceSkinID.pocketPink.skin, family: .extraLarge) }
+                Self.labelled("Extra large (iPad) · Clear Pink") { Self.tile(DeviceSkinID.dualClearPink.skin, family: .extraLarge) }
             }
         }
         try attach(xl, name: "widgets-extra-large-ipad")

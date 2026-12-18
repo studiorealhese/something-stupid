@@ -400,6 +400,10 @@ final class AppModel {
         state.device = customization.appearance.device
         state.skin = customization.skin
         state.look = customization.currentLook
+        state.squareSkin = customization.squareSkin
+        state.squareLook = customization.look(for: customization.squareSkin)
+        state.wideSkin = customization.wideSkin
+        state.wideLook = customization.look(for: customization.wideSkin)
         state.content = screenContent(at: now)
         // No counts on the widget: Drops are a surprise until checked.
         state.unreadNotes = 0

@@ -18,6 +18,10 @@ final class CustomizationModel {
         var channelID: String = CustomizationModel.myChannel
         /// The redesign's device (nil: saved before it existed, migrate).
         var skin: DeviceSkinID?
+        /// The last square and the last wide device chosen: square widgets
+        /// (small, large) show the square one, wide widgets the wide one.
+        var squareSkin: DeviceSkinID?
+        var wideSkin: DeviceSkinID?
         /// One look per device, keyed by `DeviceSkinID.rawValue`.
         var looks: [String: DeviceLook] = [:]
         /// Manual lyrics offset, ms (positive = later), -5000…5000.
@@ -35,6 +39,8 @@ final class CustomizationModel {
             classicBackground = (try? c.decode(ClassicBackground.self, forKey: .classicBackground)) ?? ClassicBackground()
             channelID = (try? c.decode(String.self, forKey: .channelID)) ?? CustomizationModel.myChannel
             skin = try? c.decodeIfPresent(DeviceSkinID.self, forKey: .skin)
+            squareSkin = try? c.decodeIfPresent(DeviceSkinID.self, forKey: .squareSkin)
+            wideSkin = try? c.decodeIfPresent(DeviceSkinID.self, forKey: .wideSkin)
             looks = (try? c.decodeIfPresent([String: DeviceLook].self, forKey: .looks)) ?? [:]
             lyricsOffsetMs = LyricsOffset.clamp((try? c.decodeIfPresent(Int.self, forKey: .lyricsOffsetMs)) ?? 0)
         }
@@ -50,7 +56,20 @@ final class CustomizationModel {
     var classicBackground: ClassicBackground { didSet { changed(snapshot: false) } }
     var channelID: String { didSet { changed(snapshot: false) } }
     /// The device on Home and in the widget.
-    var skin: DeviceSkinID { didSet { changed(snapshot: false) } }
+    var skin: DeviceSkinID {
+        didSet {
+            // Remember it for the widgets of its shape (no extra save: one below).
+            if skin.skin.family == .square { squareSkinStorage = skin } else { wideSkinStorage = skin }
+            changed(snapshot: false)
+        }
+    }
+    /// Square widgets (small, large) show this device; wide widgets (medium,
+    /// extra large) show `wideSkin`. A device only ever appears in widgets of
+    /// its own shape.
+    var squareSkin: DeviceSkinID { squareSkinStorage }
+    var wideSkin: DeviceSkinID { wideSkinStorage }
+    private var squareSkinStorage: DeviceSkinID
+    private var wideSkinStorage: DeviceSkinID
     /// Per-device looks; a device without one uses its starter look.
     var looks: [String: DeviceLook] { didSet { changed(snapshot: false) } }
     /// Manual lyrics offset (positive = later), clamped to ±5 s.
@@ -77,7 +96,10 @@ final class CustomizationModel {
         widgetMode = doc.widgetMode
         classicBackground = doc.classicBackground
         channelID = doc.channelID
-        skin = doc.skin ?? DeviceSkinID(migrating: doc.appearance.device)
+        let chosen = doc.skin ?? DeviceSkinID(migrating: doc.appearance.device)
+        skin = chosen
+        squareSkinStorage = doc.squareSkin ?? (chosen.skin.family == .square ? chosen : .crtSilver)
+        wideSkinStorage = doc.wideSkin ?? (chosen.skin.family == .wide ? chosen : .dualRedNavy)
         looks = doc.looks
         lyricsOffsetMs = doc.lyricsOffsetMs
         isLoading = false
@@ -94,6 +116,8 @@ final class CustomizationModel {
         doc.classicBackground = classicBackground
         doc.channelID = channelID
         doc.skin = skin
+        doc.squareSkin = squareSkinStorage
+        doc.wideSkin = wideSkinStorage
         doc.looks = looks
         doc.lyricsOffsetMs = lyricsOffsetMs
         store.save(doc, key: "customization")

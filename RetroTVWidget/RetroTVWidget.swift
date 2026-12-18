@@ -115,6 +115,19 @@ struct DeviceWidgetProvider: TimelineProvider {
         }
     }
 
+    /// A device only shows in widgets of its own shape: the last square device
+    /// in small and large, the last wide one in medium and extra large.
+    static func device(for size: WidgetSize, state: WidgetState, chosen: DeviceSkinID) -> (DeviceSkinID, DeviceLook) {
+        let wantsWide = size.isWide
+        let picked = wantsWide ? state.wideSkin : state.squareSkin
+        let fallback: DeviceSkinID = (chosen.skin.family == .wide) == wantsWide ? chosen : (wantsWide ? .dualRedNavy : .crtSilver)
+        let skin = picked ?? fallback
+        let look = (wantsWide ? state.wideLook : state.squareLook)
+            ?? (skin == chosen ? state.look : nil)
+            ?? DeviceLook.starter(for: skin)
+        return (skin, look)
+    }
+
     static func isLockScreen(_ family: WidgetFamily) -> Bool {
         family == .accessoryCircular || family == .accessoryRectangular || family == .accessoryInline
     }
@@ -131,8 +144,8 @@ struct DeviceWidgetProvider: TimelineProvider {
     func entries(from start: Date, family: WidgetFamily = .systemSmall, store: SharedWidgetStore = .live(),
                  state: WidgetState? = nil) -> [DeviceWidgetEntry] {
         guard let state = state ?? store.loadWidgetState() else { return [.placeholder] }
-        let skin = state.skin ?? state.device.map { DeviceSkinID(migrating: $0) } ?? .crtSilver
-        let look = state.look ?? DeviceLook.starter(for: skin)
+        let chosen = state.skin ?? state.device.map { DeviceSkinID(migrating: $0) } ?? .crtSilver
+        let (skin, look) = Self.device(for: Self.size(family), state: state, chosen: chosen)
         let content = state.content ?? .idle
         // Lock Screen widgets are text only: load no pictures (less memory).
         let lock = Self.isLockScreen(family)

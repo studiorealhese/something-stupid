@@ -156,3 +156,32 @@ extension RedesignTests {
         XCTAssertThrowsError(try MixtapeRules.validate(d), "at most four photos")
     }
 }
+
+/// A device only shows in widgets of its own shape; each shape keeps the last
+/// device chosen.
+@MainActor
+final class WidgetShapeTests: XCTestCase {
+    func testSquareAndWideWidgetsKeepTheLastDeviceOfTheirShape() {
+        let store = JSONFileStore.temporary()
+        let model = CustomizationModel(store: store)
+        model.skin = .pocketPink
+        model.skin = .dualClearPink
+        XCTAssertEqual(model.squareSkin, .pocketPink, "picking a wide device keeps the square widget's device")
+        XCTAssertEqual(model.wideSkin, .dualClearPink)
+        model.skin = .crtBlack
+        XCTAssertEqual(model.squareSkin, .crtBlack)
+        XCTAssertEqual(model.wideSkin, .dualClearPink, "picking a square device keeps the wide widget's device")
+
+        let reloaded = CustomizationModel(store: store)
+        XCTAssertEqual(reloaded.squareSkin, .crtBlack)
+        XCTAssertEqual(reloaded.wideSkin, .dualClearPink)
+    }
+
+    func testEveryDeviceFitsOnlyWidgetsOfItsShape() {
+        for skin in DeviceSkin.ordered {
+            for size in WidgetSize.allCases {
+                XCTAssertEqual(skin.family.fitsNatively(size), (skin.family == .wide) == size.isWide, "\(skin.name) \(size)")
+            }
+        }
+    }
+}

@@ -35,28 +35,18 @@ struct WidgetTileView: View {
     var wideZoom: CGFloat? = nil
 
     private var zoom: CGFloat { skin.family == .wide ? (wideZoom ?? skin.fillZoom) : skin.fillZoom }
-    /// Extra large (iPad) tiles are about twice as big: bigger type there.
-    private var textScale: CGFloat { family == .extraLarge ? 1.9 : (family == .large ? 1.5 : 1) }
 
     var body: some View {
+        // The widget is always given a device of its own shape (square in
+        // small and large, wide in medium and extra large).
         Group {
-            if family == .large && skin.family == .wide {
-                largeWide
-            } else if family.isWide && skin.family == .square {
-                // A square device beside the song in big type.
-                HStack(spacing: 12) {
-                    device
-                    sideText
-                }
-                .padding(.trailing, 14)
-            } else if !hasWallpaper && skin.family.fitsNatively(family) {
+            if hasWallpaper {
+                // Seamless: the device floats on the wallpaper piece.
+                device
+            } else {
                 // Full bleed: the shell runs to the tile's edges and the
                 // tile itself is the shell colour, like a custom-made widget.
-                device
-                    .scaleEffect(zoom)
-            } else {
-                device
-                    .padding(skin.family == .wide && !family.isWide ? 6 : 0)
+                device.scaleEffect(zoom)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -75,47 +65,6 @@ struct WidgetTileView: View {
         }
     }
 
-    /// Large tile, wide device: the whole console, its screen playing the
-    /// chosen style (lyrics play right there, as in the app), with the song
-    /// in big type underneath.
-    private var largeWide: some View {
-        VStack(spacing: 14) {
-            device
-            sideText
-                .padding(.horizontal, 18)
-        }
-        .frame(maxHeight: .infinity)
-    }
-
-    private var sideText: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            switch content.kind {
-            case .song:
-                Text(content.title).font(.system(size: 17 * textScale, weight: .heavy, design: .rounded)).lineLimit(2)
-                Text(content.subtitle).font(.system(size: 13 * textScale, weight: .semibold, design: .rounded)).lineLimit(1).opacity(0.6)
-                if let name = content.sharedWith {
-                    Text("♪ same song · \(name)").font(.system(size: 11 * textScale, weight: .bold, design: .rounded)).padding(.top, 2)
-                }
-            case .connect:
-                Text("Connect Spotify").font(.system(size: 16 * textScale, weight: .heavy, design: .rounded))
-                Text("Open the app").font(.system(size: 12 * textScale, weight: .semibold, design: .rounded)).opacity(0.6)
-            case .idle, .message:
-                Text(content.title).font(.system(size: 15 * textScale, weight: .heavy, design: .rounded)).lineLimit(2)
-                if !content.subtitle.isEmpty {
-                    Text(content.subtitle).font(.system(size: 12 * textScale, weight: .semibold, design: .rounded)).lineLimit(2).opacity(0.6)
-                }
-            }
-        }
-        .minimumScaleFactor(0.7)
-        .foregroundStyle(hasWallpaper ? .white : (skin.bodyColor.isDark ? Color.white : Color.black))
-        .padding(hasWallpaper ? 10 : 0)
-        .background {
-            if hasWallpaper {
-                RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.38))
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
 }
 
 extension DeviceFamily {

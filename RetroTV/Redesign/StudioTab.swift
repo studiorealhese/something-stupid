@@ -130,32 +130,18 @@ struct WidgetMock: View {
     }
 
     var body: some View {
-        let skin = app.customization.currentSkin
+        // Same rule as the real widget: square devices in the small widget,
+        // wide devices in the medium one (the last of each shape you chose).
+        let id = family == .small ? app.customization.squareSkin : app.customization.wideSkin
         let side: CGFloat = 158
         let wall = background
         ZStack {
             if let wall {
                 Image(decorative: wall, scale: 1).resizable().scaledToFill()
+                MyDeviceView(skin: id)
             } else {
-                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Y2K.paper)
-                RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Y2K.ink.opacity(0.25), lineWidth: 1)
-            }
-            if family == .medium && skin.family == .square {
-                HStack(spacing: 12) {
-                    MyDeviceView()
-                    let content = app.screenContent()
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(content.title).font(.system(size: 16, weight: .heavy, design: .rounded)).lineLimit(2)
-                        Text(content.subtitle).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(Y2K.soft).lineLimit(1)
-                    }
-                    .foregroundStyle(wall == nil ? Y2K.ink : .white)
-                    .padding(wall == nil ? 0 : 8)
-                    .background { if wall != nil { RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.38)) } }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.trailing, 14)
-            } else {
-                MyDeviceView().padding(skin.family == .wide && family == .small ? 6 : 0)
+                WidgetTileView.tileBackground(for: id.skin)
+                MyDeviceView(skin: id).scaleEffect(id.skin.fillZoom)
             }
         }
         .frame(width: family == .small ? side : side * 2.13, height: side)
@@ -266,6 +252,9 @@ private struct DevicePicker: View {
 
     var body: some View {
         let customization = app.customization
+        VStack(alignment: .leading, spacing: 10) {
+        Text("Square devices go in small and large widgets, wide ones in medium widgets. Each widget keeps the last device of its shape.")
+            .font(Y2K.body(13)).foregroundStyle(Y2K.soft)
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 12)], spacing: 12) {
             ForEach(DeviceSkin.ordered) { skin in
                 Button {
@@ -286,6 +275,7 @@ private struct DevicePicker: View {
                 .accessibilityAddTraits(customization.skin == skin.id ? .isSelected : [])
                 .accessibilityIdentifier("studio.device.\(skin.id.rawValue)")
             }
+        }
         }
     }
 }
