@@ -17,6 +17,7 @@ final class RedesignTests: XCTestCase {
                 XCTAssertTrue(r.minX >= 0 && r.minY >= 0 && r.maxX <= 1 && r.maxY <= 1, "\(id) screen rect is not normalized")
             }
             XCTAssertNotNil(UIImage(named: skin.frameAsset), "\(skin.frameAsset) missing")
+            XCTAssertNotNil(UIImage(named: skin.tileAsset), "\(skin.tileAsset) missing")
             XCTAssertNotNil(UIImage(named: skin.maskAsset), "\(skin.maskAsset) missing")
             if let second = skin.secondaryMaskAsset { XCTAssertNotNil(UIImage(named: second), "\(second) missing") }
             XCTAssertNotNil(UIImage(named: skin.dropMedia), "\(skin.dropMedia) missing")

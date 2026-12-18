@@ -119,7 +119,7 @@ final class LyricsAndBlendTests: XCTestCase {
 final class WidgetArtMemoryTests: XCTestCase {
     func testEveryDeviceFrameAndMaskHasASmallCopy() throws {
         for skin in DeviceSkinID.allCases.map(\.skin) {
-            for name in [skin.frameAsset, skin.maskAsset] + [skin.secondaryMaskAsset].compactMap({ $0 }) {
+            for name in [skin.frameAsset, skin.tileAsset, skin.maskAsset] + [skin.secondaryMaskAsset].compactMap({ $0 }) {
                 let small = try XCTUnwrap(ArtImage.small(name, maxPixels: 720), "\(name) should load")
                 let longest = max(small.size.width * small.scale, small.size.height * small.scale)
                 XCTAssertLessThanOrEqual(longest, 720, name)
@@ -150,8 +150,29 @@ final class WidgetFullBleedTests: XCTestCase {
         }
     }
 
-    func testWideConsolesGrowToCloseTheStripsAndEveryTileHasAShellColour() {
-        XCTAssertGreaterThan(DeviceSkinID.dualRedNavy.skin.fillZoom, 1.05)
+    /// No bands or loose corner pixels: a tile is solid everywhere but its screens.
+    func testTileArtIsSolidToEveryEdge() throws {
+        for skin in DeviceSkin.ordered {
+            let image = try XCTUnwrap(UIImage(named: skin.tileAsset)?.cgImage, skin.tileAsset)
+            let w = image.width, h = image.height
+            var alpha = [UInt8](repeating: 0, count: w * h)
+            let drawn = alpha.withUnsafeMutableBytes { buffer -> Bool in
+                guard let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                          space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return false }
+                ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+                return true
+            }
+            XCTAssertTrue(drawn)
+            let edge = (0..<w).flatMap { [alpha[$0], alpha[(h - 1) * w + $0]] } + (0..<h).flatMap { [alpha[$0 * w], alpha[$0 * w + w - 1]] }
+            XCTAssertGreaterThan(edge.min() ?? 0, 250, "\(skin.name) has a see-through edge")
+            for screen in skin.screens {
+                XCTAssertLessThan(alpha[Int(screen.midY * CGFloat(h)) * w + Int(screen.midX * CGFloat(w))], 5, "\(skin.name) screen is covered")
+            }
+        }
+    }
+
+    func testEveryTileHasAShellColour() {
         XCTAssertEqual(DeviceSkinID.crtSilver.skin.fillZoom, 1.05, accuracy: 0.001)
         XCTAssertTrue(DeviceSkinID.dualRedNavy.skin.bodyColor.isDark)
         XCTAssertFalse(DeviceSkinID.pocketPink.skin.bodyColor.isDark)

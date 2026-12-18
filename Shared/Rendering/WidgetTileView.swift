@@ -59,7 +59,7 @@ struct WidgetTileView: View {
     private var device: some View { device(look) }
 
     private func device(_ look: DeviceLook) -> some View {
-        SkinDeviceView(skin: skin, stickers: look.stickers) { index, size in
+        SkinDeviceView(skin: skin, stickers: look.stickers, fullBleed: !hasWallpaper) { index, size in
             DeviceScreenView(content: content, look: look, index: index, size: size,
                              artwork: artwork, photo: photo, lyricsStyle: lyricsStyle)
         }

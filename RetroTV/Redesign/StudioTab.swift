@@ -141,7 +141,7 @@ struct WidgetMock: View {
                 MyDeviceView(skin: id)
             } else {
                 WidgetTileView.tileBackground(for: id.skin)
-                MyDeviceView(skin: id).scaleEffect(id.skin.fillZoom)
+                MyDeviceView(skin: id, fullBleed: true).scaleEffect(id.skin.fillZoom)
             }
         }
         .frame(width: family == .small ? side : side * 2.13, height: side)

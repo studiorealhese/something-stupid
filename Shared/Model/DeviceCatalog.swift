@@ -6,7 +6,8 @@ import SwiftUI
 /// cut-outs plus a screen mask; screen content is drawn under the frame.
 ///
 /// Art: `dev_<id>_frame` (RGBA, transparent screen), `dev_<id>_mask`
-/// (white = visible screen), `dev_<id>_mask2` for a second screen.
+/// (white = visible screen), `dev_<id>_mask2` for a second screen,
+/// `dev_<id>_tile` (the frame with its shell filling the whole canvas).
 /// The base art is pre-coloured; there are no material masks, so the app
 /// never tints the shell (README "production limitations").
 enum DeviceSkinID: String, Codable, CaseIterable, Identifiable, Hashable {
@@ -81,6 +82,9 @@ struct DeviceSkin: Hashable, Identifiable {
     enum Kind: String, Hashable { case tv, handheld, arcade, music, computer }
 
     var frameAsset: String { "dev_\(id.rawValue)_frame" }
+    /// The frame with its shell carried out to the canvas edges, for widgets
+    /// the device fills edge to edge.
+    var tileAsset: String { "dev_\(id.rawValue)_tile" }
     var maskAsset: String { "dev_\(id.rawValue)_mask" }
     var secondaryMaskAsset: String? { screens.count > 1 ? "dev_\(id.rawValue)_mask2" : nil }
     var mainScreen: CGRect { screens[0] }
@@ -101,41 +105,41 @@ struct DeviceSkin: Hashable, Identifiable {
         CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }
 
-    /// Values copied from the package manifest. Masks are hand-estimated by
-    /// the artist and need checking on a real Home Screen.
+    /// Screen rects measured from the art itself by `Design/fit_device_art.py`,
+    /// which also builds the frame, tile and mask images.
     static let all: [DeviceSkinID: DeviceSkin] = {
         let list: [DeviceSkin] = [
-            DeviceSkin(id: .crtSilver, name: "Silver CRT", family: .square, screens: [rect(0.1016, 0.0947, 0.9082, 0.7998)],
+            DeviceSkin(id: .crtSilver, name: "Silver CRT", family: .square, screens: [rect(0.0771, 0.0918, 0.9238, 0.8105)],
                        dropMedia: "drop_vhs", dropAnimation: .crtBoot, dropCase: nil, kind: .tv),
-            DeviceSkin(id: .crtBlack, name: "Black CRT", family: .square, screens: [rect(0.1133, 0.1299, 0.8857, 0.7598)],
+            DeviceSkin(id: .crtBlack, name: "Black CRT", family: .square, screens: [rect(0.0908, 0.1133, 0.9102, 0.7812)],
                        dropMedia: "drop_vhs", dropAnimation: .crtBoot, dropCase: nil, kind: .tv),
-            DeviceSkin(id: .pocketHeartWhite, name: "White Pocket", family: .square, screens: [rect(0.1240, 0.0898, 0.8857, 0.6699)],
+            DeviceSkin(id: .pocketHeartWhite, name: "White Pocket", family: .square, screens: [rect(0.1162, 0.0977, 0.8887, 0.6895)],
                        dropMedia: "drop_cartridge_black", dropAnimation: .cartridgeBoot, dropCase: nil, kind: .handheld),
-            DeviceSkin(id: .pocketPink, name: "Pink Pocket", family: .square, screens: [rect(0.1191, 0.1699, 0.8799, 0.6104)],
+            DeviceSkin(id: .pocketPink, name: "Pink Pocket", family: .square, screens: [rect(0.1348, 0.1553, 0.8643, 0.6143)],
                        dropMedia: "drop_cartridge_pink", dropAnimation: .cartridgeBoot, dropCase: nil, kind: .handheld),
-            DeviceSkin(id: .arcadePink, name: "Pink Arcade", family: .square, screens: [rect(0.0791, 0.1797, 0.9209, 0.7402)],
+            DeviceSkin(id: .arcadePink, name: "Pink Arcade", family: .square, screens: [rect(0.0830, 0.1953, 0.9160, 0.7217)],
                        dropMedia: "drop_cartridge_pink", dropAnimation: .pixelBoot, dropCase: nil, kind: .arcade),
-            DeviceSkin(id: .pixelArcadeWhite, name: "Pixel Arcade", family: .square, screens: [rect(0.1729, 0.1201, 0.8271, 0.7305)],
+            DeviceSkin(id: .pixelArcadeWhite, name: "Pixel Arcade", family: .square, screens: [rect(0.1191, 0.1045, 0.8838, 0.7236)],
                        dropMedia: "drop_cartridge_black", dropAnimation: .pixelBoot, dropCase: nil, kind: .arcade),
-            DeviceSkin(id: .arcadeMetal, name: "Metal Arcade", family: .square, screens: [rect(0.1172, 0.1299, 0.8730, 0.6797)],
+            DeviceSkin(id: .arcadeMetal, name: "Metal Arcade", family: .square, screens: [rect(0.1074, 0.1455, 0.8877, 0.6777)],
                        dropMedia: "drop_cartridge_black", dropAnimation: .pixelBoot, dropCase: nil, kind: .arcade),
-            DeviceSkin(id: .mp3Classic, name: "Silver MP3", family: .square, screens: [rect(0.1230, 0.0957, 0.8916, 0.4141)],
+            DeviceSkin(id: .mp3Classic, name: "Silver MP3", family: .square, screens: [rect(0.1123, 0.0908, 0.8896, 0.4121)],
                        dropMedia: "drop_digital_envelope", dropAnimation: .fileTransfer, dropCase: nil, kind: .music),
             DeviceSkin(id: .dualClearCyan, name: "Clear Cyan", family: .wide,
-                       screens: [rect(0.2051, 0.1660, 0.7549, 0.8382), rect(0.7900, 0.2353, 0.9404, 0.5273)],
+                       screens: [rect(0.2070, 0.1681, 0.7510, 0.8382), rect(0.7969, 0.2311, 0.9502, 0.5189)],
                        dropMedia: "drop_chip_cyan", dropAnimation: .chipBoot, dropCase: nil, kind: .handheld),
             DeviceSkin(id: .dualClearPink, name: "Clear Pink", family: .wide,
-                       screens: [rect(0.2002, 0.1681, 0.7646, 0.8508), rect(0.7900, 0.2038, 0.9346, 0.5357)],
+                       screens: [rect(0.2041, 0.1660, 0.7207, 0.8277), rect(0.7715, 0.2206, 0.9404, 0.5168)],
                        dropMedia: "drop_chip_violet", dropAnimation: .chipBoot, dropCase: nil, kind: .handheld),
             DeviceSkin(id: .dualRedNavy, name: "Red & Navy", family: .wide,
-                       screens: [rect(0.2100, 0.1828, 0.7402, 0.8151), rect(0.8203, 0.1996, 0.9297, 0.3803)],
+                       screens: [rect(0.2158, 0.1744, 0.7295, 0.8214), rect(0.7705, 0.2017, 0.9248, 0.4349)],
                        dropMedia: "drop_cartridge_black", dropAnimation: .cartridgeBoot, dropCase: nil, kind: .handheld),
             DeviceSkin(id: .cyberClear, name: "Clear Mono", family: .wide,
-                       screens: [rect(0.1396, 0.1765, 0.7402, 0.8046), rect(0.8096, 0.1849, 0.9453, 0.3214)],
+                       screens: [rect(0.1494, 0.1702, 0.7207, 0.8130), rect(0.7559, 0.1849, 0.8916, 0.3214)],
                        dropMedia: "drop_chip_cyan", dropAnimation: .chipBoot, dropCase: nil, kind: .handheld),
-            DeviceSkin(id: .musicDeckSilver, name: "Music Deck", family: .wide, screens: [rect(0.0449, 0.1702, 0.6797, 0.8487)],
+            DeviceSkin(id: .musicDeckSilver, name: "Music Deck", family: .wide, screens: [rect(0.0449, 0.1261, 0.6533, 0.8445)],
                        dropMedia: "drop_cd", dropAnimation: .discBoot, dropCase: "drop_cd_case", kind: .music),
-            DeviceSkin(id: .terminalBlack, name: "Terminal", family: .wide, screens: [rect(0.0400, 0.1429, 0.9600, 0.6723)],
+            DeviceSkin(id: .terminalBlack, name: "Terminal", family: .wide, screens: [rect(0.0439, 0.1134, 0.9561, 0.7353)],
                        dropMedia: "drop_floppy", dropAnimation: .floppyBoot, dropCase: nil, kind: .computer),
         ]
         return Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
@@ -163,29 +167,12 @@ struct DeviceSkin: Hashable, Identifiable {
         }
     }
 
-    /// Fraction of the art's height the shell covers (opaque rows of the
-    /// frame PNG). Wide consoles leave transparent strips above and below.
-    var bodyHeight: CGFloat {
-        switch id {
-        case .dualClearCyan, .terminalBlack: return 434.0 / 476
-        case .dualClearPink: return 426.0 / 476
-        case .dualRedNavy: return 406.0 / 476
-        case .cyberClear: return 402.0 / 476
-        case .musicDeckSilver: return 446.0 / 476
-        default: return 1
-        }
-    }
-
-    /// How much the widget enlarges the art so the shell reaches the tile's
-    /// edges: enough to close the strips, never so much that a screen is cut
-    /// (each screen keeps a small margin inside the tile).
+    /// How much a full-bleed widget enlarges the tile art. The art already
+    /// carries the shell to every edge, so this only trims the soft border; a
+    /// screen always keeps a small margin inside the tile.
     var fillZoom: CGFloat {
         let reach = screens.map { max(0.5 - $0.minX, $0.maxX - 0.5, 0.5 - $0.minY, $0.maxY - 0.5) }.max() ?? 0.5
-        let safe = 0.5 / min(reach + 0.03, 0.5)
-        // Square shells: grow 5 % so the art's own outer edge (a thin light
-        // anti-aliased line) falls outside the tile and iOS's corner is the edge.
-        let wanted = family == .square ? 1.05 : 1 / bodyHeight
-        return max(1, min(wanted, safe))
+        return max(1, min(1.05, 0.5 / min(reach + 0.03, 0.5)))
     }
 
     /// Picker order: square devices, then wide ones.

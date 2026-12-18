@@ -6,6 +6,8 @@ import SwiftUI
 struct SkinDeviceView<Screen: View>: View {
     let skin: DeviceSkin
     var stickers: [PlacedSticker] = []
+    /// The shell fills the whole canvas (widgets) instead of floating.
+    var fullBleed = false
     /// Content for screen `index` (0 = main) at the given size in points.
     @ViewBuilder var screen: (_ index: Int, _ size: CGSize) -> Screen
 
@@ -14,7 +16,7 @@ struct SkinDeviceView<Screen: View>: View {
             let size = geo.size
             ZStack(alignment: .topLeading) {
                 screens(in: size)
-                ArtImage.image(skin.frameAsset)
+                ArtImage.image(fullBleed ? skin.tileAsset : skin.frameAsset)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: size.width, height: size.height)

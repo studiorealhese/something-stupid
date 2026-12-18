@@ -85,6 +85,7 @@ struct MyDeviceView: View {
     var skin: DeviceSkinID?
     var look: DeviceLook?
     var showsStickers = true
+    var fullBleed = false
 
     private var tick: Double {
         let current = look ?? app.customization.look(for: skin ?? app.customization.skin)
@@ -97,7 +98,7 @@ struct MyDeviceView: View {
             let look = look ?? app.customization.look(for: id)
             let content = app.screenContent(at: context.date)
             let photo = DevicePhotoCache.shared.image(look.photoFileName)
-            SkinDeviceView(skin: id.skin, stickers: showsStickers ? look.stickers : []) { index, size in
+            SkinDeviceView(skin: id.skin, stickers: showsStickers ? look.stickers : [], fullBleed: fullBleed) { index, size in
                 DeviceScreenView(content: content, look: look, index: index, size: size,
                                  artwork: app.artworkImage, photo: photo,
                                  lyricsStyle: app.customization.lyricsStyle)
