@@ -164,10 +164,21 @@ final class WidgetFullBleedTests: XCTestCase {
                 return true
             }
             XCTAssertTrue(drawn)
-            let edge = (0..<w).flatMap { [alpha[$0], alpha[(h - 1) * w + $0]] } + (0..<h).flatMap { [alpha[$0 * w], alpha[$0 * w + w - 1]] }
-            XCTAssertGreaterThan(edge.min() ?? 0, 250, "\(skin.name) has a see-through edge")
+            var lowest: UInt8 = 255
+            for x in 0..<w {
+                lowest = min(lowest, alpha[x])
+                lowest = min(lowest, alpha[(h - 1) * w + x])
+            }
+            for y in 0..<h {
+                lowest = min(lowest, alpha[y * w])
+                lowest = min(lowest, alpha[y * w + w - 1])
+            }
+            XCTAssertGreaterThan(lowest, 250, "\(skin.name) has a see-through edge")
             for screen in skin.screens {
-                XCTAssertLessThan(alpha[Int(screen.midY * CGFloat(h)) * w + Int(screen.midX * CGFloat(w))], 5, "\(skin.name) screen is covered")
+                let x = Int(screen.midX * CGFloat(w))
+                let y = Int(screen.midY * CGFloat(h))
+                let covered: UInt8 = alpha[y * w + x]
+                XCTAssertLessThan(covered, 5, "\(skin.name) screen is covered")
             }
         }
     }
